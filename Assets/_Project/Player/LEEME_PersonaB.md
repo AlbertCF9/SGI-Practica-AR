@@ -1,0 +1,91 @@
+# Persona B · Jugador, Poderes, Efectos y Control
+
+## Qué hay hecho
+
+| Semana | Tarea | Scripts |
+|---|---|---|
+| 1 | B1 Gestos | `Hands/HandTracker.cs`, `Hands/HandSimulator.cs`, `Gestures/GestureDetector.cs`, `Gestures/GestureDebugView.cs` |
+| 1 | B2 Disparo rápido | `Powers/QuickShot.cs`, `Powers/EnergyBolt.cs`, `Powers/ImpactFx.cs` |
+| 1 | B6 Jugador | `PlayerCore/PlayerHealth.cs`, `PlayerCore/DamageVignette.cs`, `PlayerCore/DeathScreen.cs` |
+| 2 | B12 Manchas | `Effects/DecalManager.cs`, `Effects/DecalTextures.cs` |
+| 2 | B13 GORE | `Effects/GoreSystem.cs` |
+| 2 | B3 Rayo cargado | `Powers/ChargedBeam.cs` |
+| 2 | B7a Menú (+ parte de B7b) | `UI/WristMenu.cs`, `UI/MenuButton.cs`, `UI/TextBinding.cs` |
+| — | Pruebas | `Testing/*`, `Editor/SmokeTestB.cs` |
+
+Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `GameEvents`, `PlayerRef`, `GameSettings`, `Layers`).
+
+## Prefabs para la escena principal (mix)
+
+| Prefab | Dónde va |
+|---|---|
+| `P_PlayerBody` | Hijo de la cámara (vida, viñeta de daño) |
+| `P_PlayerSystems` | En la raíz de la escena (manos, gestos, poderes, menú, pantalla de muerte) |
+| `P_EffectsSystems` | En la raíz de la escena (manchas y GORE) |
+
+## Menús del editor
+
+- **SGI › Configurar proyecto (capas, XR y ajustes)**: capas comunes, OpenXR para Quest 3, Android y `GameSettings`.
+- **SGI › B · Montar escena Sandbox_B**: vuelve a generar materiales, prefabs y la escena.
+- **SGI › B · Prueba automática (Play)**: simula las manos y comprueba disparo, gore, rayo, menú, daño y limpiar sala.
+
+## Probar en el editor (sin gafas)
+
+Abrir `Scenes/Sandbox_B` y pulsar Play.
+
+| Tecla | Acción |
+|---|---|
+| Botón derecho del ratón + mover | Mirar |
+| WASD | Moverse |
+| 1 / 2 / 3 / 4 / 0 | Mano derecha: pistola / puño / abierta / pellizco / relajada |
+| Espacio | Bajar el pulgar (dispara si la mano está en pistola) |
+| C (mantener) y soltar | Cargar el rayo con las dos manos y, al soltar, empujar y disparar |
+| Q (mantener) | Palma izquierda hacia la cara (abre el menú) |
+| M | Fijar o soltar el menú (para usarlo con el ratón) |
+| Clic izquierdo | Pulsar botones del menú |
+| U / E | Palma derecha arriba / mano izquierda abierta |
+| F | Disparo automático on/off |
+| K / L | Recibir 15 de daño / morir |
+| H | Depuración de manos on/off |
+
+## Gestos en las gafas
+
+| Gesto | Acción |
+|---|---|
+| Índice estirado y el resto cerrados | Pistola: aparece un brillo en la punta del dedo |
+| Bajar el pulgar hacia el lateral del índice | Disparo rápido |
+| Juntar las manos abiertas, con las palmas hacia delante | Cargar el rayo (esfera entre las manos) |
+| Empujar las manos hacia delante | Disparar el rayo (mínimo 35 % de carga) |
+| Separar las manos sin empujar | Cancelar la carga |
+| Mirarse la palma izquierda | Abrir el menú; se pulsa con la punta del índice derecho |
+
+Si la flecha amarilla (normal de la palma) sale del dorso, marcar `Invert Palm Normal` en `HandTracker`.
+Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetector` y en `ChargedBeam`.
+
+## Menú (pestañas)
+
+- **Modo**: libre u oleadas, duración de la oleada, descanso y dificultad inicial.
+- **Gore**: nivel 0–3, color de la sangre, límite de manchas y "Limpiar sala".
+- **Poderes**: color de la energía, ayuda para apuntar, sensibilidad de los gestos y disparo automático.
+- **Depurar**: ver manos, ver malla y planos, modo de oclusión, pausa y reiniciar.
+- La pestaña **Zombis** se añadirá en B7b, cuando estén los parámetros de A.
+
+## GORE
+
+| Nivel | Qué pasa al morir un zombi |
+|---|---|
+| 0 | Se desintegra en ceniza; sin manchas. A consulta `GoreSystem.Disintegrate` para la animación de muerte |
+| 1 | Pocas gotas y manchas pequeñas que desaparecen a los 10 s |
+| 2 | Salpicaduras normales; las manchas se borran al empezar la siguiente oleada |
+| 3 | Chorros grandes, manchas permanentes, charco en el suelo, goteo en paredes y gotas que caen del techo |
+
+Las manchas se colocan lanzando rayos contra la sala real en la dirección del golpe y aparecen
+sincronizadas con las gotas visibles. Es más fiable y más barato en Quest 3 que las colisiones de partículas.
+
+## Notas
+
+- Con las manos no hay vibración: el aviso de daño es la viñeta roja y el sonido.
+- `DeathScreen` y la reaparición automática son provisionales hasta B10 (flujo de juego).
+- Los poderes lanzan `GameEvents.PowerImpacted` al chocar con superficies, y `DecalManager` deja la quemadura.
+- `TargetDummy` lanza `GameEvents.ZombieKilled` al morir, para probar el GORE sin los zombis de A.
+- A puede usar `DecalManager.Instance.Spawn(...)` para marcas de garras o pisadas.

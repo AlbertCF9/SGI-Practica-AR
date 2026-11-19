@@ -1,0 +1,404 @@
+using System;
+using System.Collections.Generic;
+using SGI.Shared;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SGI.Player
+{
+    /// <summary>
+    /// B7a · Menú en la muñeca izquierda.
+    /// Se abre mirándose la palma izquierda y se pulsa con la punta del índice derecho.
+    /// El botón "Fijar" lo deja flotando en el sitio para usarlo con calma.
+    /// En el editor: Q (mantener) lo abre, M lo fija/suelta y se pulsa con el clic izquierdo del ratón.
+    /// Todas las opciones escriben en GameSettings (contrato con A).
+    /// Pestañas: Modo, Gore, Poderes y Depuración. La de Zombis llegará en B7b.
+    /// </summary>
+    public class WristMenu : MonoBehaviour
+    {
+        [SerializeField] GestureDetector detector;
+        [SerializeField] Material panelMaterial;
+        [SerializeField] Material buttonMaterial;
+        [SerializeField] float openDelay = 0.3f;
+        [SerializeField] float closeDelay = 0.6f;
+        [SerializeField] float followSpeed = 14f;
+        [Tooltip("Separación del panel respecto a la palma izquierda (arriba, en metros).")]
+        [SerializeField] float heightAbovePalm = 0.15f;
+
+        const float Width = 0.27f;
+        const float RowH = 0.03f;
+        const float Pad = 0.008f;
+        const int FontSize = 48;
+        const float CharSize = 0.0022f;
+
+        public bool IsOpen { get; private set; }
+        public bool Pinned { get; private set; }
+        public event Action<bool> OpenChanged;
+
+        // ---------------------------------------------------------------- modelo de páginas
+        abstract class Row { public string label; }
+        class ToggleRow : Row { public Func<bool> get; public Action<bool> set; }
+        class CycleRow : Row { public string[] options; public Func<int> get; public Action<int> set; }
+        class StepRow : Row { public Func<float> get; public Action<float> set; public float min, max, step; public Func<float, string> format; }
+        class ActionRow : Row { public string button; public Action action; }
+        class Page { public string name; public List<Row> rows = new List<Row>(); }
+
+        readonly List<Page> m_Pages = new List<Page>();
+        int m_PageIndex;
+
+        Transform m_Panel, m_Content;
+        Transform m_Bg;
+        TextMesh m_Title;
+        readonly List<MenuButton> m_Buttons = new List<MenuButton>();
+        readonly List<MenuButton> m_ContentButtons = new List<MenuButton>();
+        Font m_Font;
+        float m_OpenTimer, m_CloseTimer;
+        bool m_Paused;
+
+        static readonly Color[] EnergyColors =
+        {
+            new Color(0.2f, 0.8f, 2.5f), new Color(2.5f, 0.35f, 0.2f), new Color(1.6f, 0.3f, 2.5f),
+            new Color(0.3f, 2.4f, 0.6f), new Color(2.5f, 1.8f, 0.3f),
+        };
+        static readonly string[] EnergyNames = { "Azul", "Roja", "Morada", "Verde", "Dorada" };
+
+        void Reset() => detector = GetComponent<GestureDetector>();
+
+        void Start()
+        {
+            m_Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            DefinePages();
+            BuildPanel();
+            SetOpen(false, force: true);
+        }
+
+        // ================================================================ páginas
+
+        GameSettings S => GameSettings.Instance;
+
+        void DefinePages()
+        {
+            var modo = new Page { name = "Modo" };
+            modo.rows.Add(new CycleRow { label = "Modo de juego", options = new[] { "Libre", "Oleadas" },
+                get = () => (int)S.mode, set = v => { S.mode = (GameMode)v; Changed(); } });
+            modo.rows.Add(new StepRow { label = "Duración oleada", min = 30, max = 180, step = 15,
+                get = () => S.waveDuration, set = v => { S.waveDuration = v; Changed(); }, format = v => $"{v:0} s" });
+            modo.rows.Add(new StepRow { label = "Descanso", min = 5, max = 30, step = 5,
+                get = () => S.waveBreak, set = v => { S.waveBreak = v; Changed(); }, format = v => $"{v:0} s" });
+            modo.rows.Add(new StepRow { label = "Dificultad inicial", min = 1, max = 10, step = 1,
+                get = () => S.startDifficulty, set = v => { S.startDifficulty = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
+
+            var gore = new Page { name = "Gore" };
+            gore.rows.Add(new StepRow { label = "Nivel de gore", min = 0, max = 3, step = 1,
+                get = () => S.goreLevel, set = v => { S.goreLevel = Mathf.RoundToInt(v); Changed(); },
+                format = v => new[] { "0 Sin gore", "1 Bajo", "2 Medio", "3 Alto" }[Mathf.Clamp(Mathf.RoundToInt(v), 0, 3)] });
+            gore.rows.Add(new CycleRow { label = "Color de la sangre", options = new[] { "Roja", "Verde", "Morada" },
+                get = () => (int)S.bloodColor, set = v => { S.bloodColor = (BloodColor)v; Changed(); } });
+            gore.rows.Add(new StepRow { label = "Límite de manchas", min = 30, max = 300, step = 30,
+                get = () => S.maxDecals, set = v => { S.maxDecals = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
+            gore.rows.Add(new ActionRow { label = "Manchas", button = "Limpiar sala",
+                action = () => { if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom(); } });
+
+            var poderes = new Page { name = "Poderes" };
+            poderes.rows.Add(new CycleRow { label = "Color de la energía", options = EnergyNames,
+                get = ClosestEnergyColor, set = v => { S.energyColor = EnergyColors[v]; Changed(); } });
+            poderes.rows.Add(new ToggleRow { label = "Ayuda para apuntar",
+                get = () => S.aimAssist, set = v => { S.aimAssist = v; Changed(); } });
+            poderes.rows.Add(new StepRow { label = "Sensibilidad gestos", min = 0, max = 1, step = 0.1f,
+                get = () => S.gestureSensitivity, set = v => { S.gestureSensitivity = v; Changed(); }, format = v => $"{v * 100:0} %" });
+            poderes.rows.Add(new ToggleRow { label = "Disparo automático",
+                get = () => S.quickShotAutoFire, set = v => { S.quickShotAutoFire = v; Changed(); } });
+
+            var debug = new Page { name = "Depurar" };
+            debug.rows.Add(new ToggleRow { label = "Ver manos",
+                get = () => S.showHandDebug, set = v => { S.showHandDebug = v; Changed(); } });
+            debug.rows.Add(new ToggleRow { label = "Ver malla y planos",
+                get = () => S.showSceneDebug, set = v => { S.showSceneDebug = v; Changed(); } });
+            debug.rows.Add(new CycleRow { label = "Oclusión", options = new[] { "Sin oclusión", "Profundidad", "Malla", "Híbrida" },
+                get = () => (int)S.occlusionMode, set = v => { S.occlusionMode = (OcclusionMode)v; Changed(); } });
+            debug.rows.Add(new ToggleRow { label = "Pausa",
+                get = () => m_Paused, set = SetPaused });
+            debug.rows.Add(new ActionRow { label = "Partida", button = "Reiniciar", action = Restart });
+
+            m_Pages.Add(modo);
+            m_Pages.Add(gore);
+            m_Pages.Add(poderes);
+            m_Pages.Add(debug);
+        }
+
+        void Changed() => S.NotifyChanged();
+
+        int ClosestEnergyColor()
+        {
+            int best = 0; float bestD = float.MaxValue;
+            for (int i = 0; i < EnergyColors.Length; i++)
+            {
+                Color a = EnergyColors[i], b = S.energyColor;
+                float d = (a.r - b.r) * (a.r - b.r) + (a.g - b.g) * (a.g - b.g) + (a.b - b.b) * (a.b - b.b);
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            return best;
+        }
+
+        void SetPaused(bool paused)
+        {
+            m_Paused = paused;
+            Time.timeScale = paused ? 0f : 1f;
+        }
+
+        void Restart()
+        {
+            SetPaused(false);
+            if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
+            var ph = PlayerHealth.Instance;
+            if (ph != null) ph.Respawn();
+        }
+
+        // ================================================================ construcción
+
+        void BuildPanel()
+        {
+            m_Panel = new GameObject("WristMenuPanel").transform;
+            m_Panel.SetParent(transform, false);
+
+            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            bg.name = "Background";
+            Destroy(bg.GetComponent<Collider>());
+            bg.transform.SetParent(m_Panel, false);
+            var r = bg.GetComponent<Renderer>();
+            r.sharedMaterial = panelMaterial;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            m_Bg = bg.transform;
+
+            float top = 0f;
+            // Título + botón Fijar
+            var titleGo = new GameObject("Title");
+            titleGo.transform.SetParent(m_Panel, false);
+            m_Title = MakeText(titleGo, TextAnchor.MiddleLeft, FontSize + 4);
+            m_Title.text = "AULA ZERO";
+            m_Title.color = new Color(0.55f, 0.9f, 1f);
+            titleGo.transform.localPosition = new Vector3(-Width / 2 + Pad, top - RowH / 2 - Pad, -0.002f);
+
+            var pin = MenuButton.Create(m_Panel, "Pin", new Vector3(Width / 2 - Pad - 0.03f, top - RowH / 2 - Pad, -0.003f),
+                new Vector2(0.06f, RowH * 0.8f), buttonMaterial, m_Font, FontSize - 6, CharSize);
+            pin.getLabel = () => Pinned ? "Soltar" : "Fijar";
+            pin.isSelected = () => Pinned;
+            pin.onPress = () => Pinned = !Pinned;
+            m_Buttons.Add(pin);
+            top -= RowH + Pad;
+
+            // Pestañas
+            float tabW = (Width - Pad * (m_Pages.Count + 1)) / m_Pages.Count;
+            for (int i = 0; i < m_Pages.Count; i++)
+            {
+                int idx = i;
+                float x = -Width / 2 + Pad + tabW / 2 + i * (tabW + Pad);
+                var tab = MenuButton.Create(m_Panel, "Tab_" + m_Pages[i].name, new Vector3(x, top - RowH / 2, -0.003f),
+                    new Vector2(tabW, RowH * 0.85f), buttonMaterial, m_Font, FontSize - 4, CharSize);
+                tab.getLabel = () => m_Pages[idx].name;
+                tab.isSelected = () => m_PageIndex == idx;
+                tab.onPress = () => ShowPage(idx);
+                m_Buttons.Add(tab);
+            }
+            top -= RowH + Pad;
+
+            m_Content = new GameObject("Content").transform;
+            m_Content.SetParent(m_Panel, false);
+            m_Content.localPosition = new Vector3(0f, top, 0f);
+            ShowPage(0);
+        }
+
+        void ShowPage(int index)
+        {
+            m_PageIndex = index;
+            foreach (var b in m_ContentButtons) { m_Buttons.Remove(b); }
+            m_ContentButtons.Clear();
+            for (int i = m_Content.childCount - 1; i >= 0; i--) Destroy(m_Content.GetChild(i).gameObject);
+
+            var page = m_Pages[index];
+            float y = 0f;
+            foreach (var row in page.rows)
+            {
+                BuildRow(row, y - RowH / 2);
+                y -= RowH + Pad * 0.5f;
+            }
+
+            // Ajustar el fondo al contenido
+            float height = -(m_Content.localPosition.y + y) + Pad;
+            m_Bg.localScale = new Vector3(Width, height, 1f);
+            m_Bg.localPosition = new Vector3(0f, -height / 2f, 0f);
+        }
+
+        void BuildRow(Row row, float y)
+        {
+            var labelGo = new GameObject("Label_" + row.label);
+            labelGo.transform.SetParent(m_Content, false);
+            labelGo.transform.localPosition = new Vector3(-Width / 2 + Pad, y, -0.002f);
+            var label = MakeText(labelGo, TextAnchor.MiddleLeft, FontSize);
+            label.text = row.label;
+
+            float ctrlW = 0.11f;
+            float cx = Width / 2 - Pad - ctrlW / 2;
+            var size = new Vector2(ctrlW, RowH * 0.85f);
+
+            switch (row)
+            {
+                case ToggleRow t:
+                {
+                    var b = AddContentButton("Toggle", new Vector3(cx, y, -0.003f), size);
+                    b.getLabel = () => t.get() ? "SÍ" : "NO";
+                    b.isSelected = t.get;
+                    b.onPress = () => t.set(!t.get());
+                    break;
+                }
+                case CycleRow c:
+                {
+                    var b = AddContentButton("Cycle", new Vector3(cx, y, -0.003f), size);
+                    b.getLabel = () => c.options[Mathf.Clamp(c.get(), 0, c.options.Length - 1)];
+                    b.onPress = () => c.set((c.get() + 1) % c.options.Length);
+                    break;
+                }
+                case StepRow s:
+                {
+                    float bw = 0.026f;
+                    var minus = AddContentButton("Minus", new Vector3(cx - ctrlW / 2 + bw / 2, y, -0.003f), new Vector2(bw, size.y));
+                    minus.getLabel = () => "−";
+                    minus.onPress = () => s.set(Mathf.Clamp(Snap(s.get() - s.step, s.step), s.min, s.max));
+                    var plus = AddContentButton("Plus", new Vector3(cx + ctrlW / 2 - bw / 2, y, -0.003f), new Vector2(bw, size.y));
+                    plus.getLabel = () => "+";
+                    plus.onPress = () => s.set(Mathf.Clamp(Snap(s.get() + s.step, s.step), s.min, s.max));
+
+                    var valGo = new GameObject("Value");
+                    valGo.transform.SetParent(m_Content, false);
+                    valGo.transform.localPosition = new Vector3(cx, y, -0.002f);
+                    var val = MakeText(valGo, TextAnchor.MiddleCenter, FontSize - 6);
+                    var updater = valGo.AddComponent<TextBinding>();
+                    updater.text = val;
+                    updater.get = () => s.format(s.get());
+                    break;
+                }
+                case ActionRow a:
+                {
+                    var b = AddContentButton("Action", new Vector3(cx, y, -0.003f), size);
+                    b.getLabel = () => a.button;
+                    b.onPress = a.action;
+                    break;
+                }
+            }
+        }
+
+        static float Snap(float v, float step) => step > 0f ? Mathf.Round(v / step) * step : v;
+
+        MenuButton AddContentButton(string name, Vector3 pos, Vector2 size)
+        {
+            var b = MenuButton.Create(m_Content, name, pos, size, buttonMaterial, m_Font, FontSize - 4, CharSize);
+            m_ContentButtons.Add(b);
+            m_Buttons.Add(b);
+            return b;
+        }
+
+        TextMesh MakeText(GameObject go, TextAnchor anchor, int fontSize)
+        {
+            int ui = LayerMask.NameToLayer("UI");
+            if (ui >= 0) go.layer = ui;
+            var tm = go.AddComponent<TextMesh>();
+            tm.font = m_Font;
+            go.GetComponent<MeshRenderer>().sharedMaterial = m_Font.material;
+            tm.fontSize = fontSize;
+            tm.characterSize = CharSize;
+            tm.anchor = anchor;
+            tm.color = Color.white;
+            return tm;
+        }
+
+        // ================================================================ abrir, seguir y pulsar
+
+        void SetOpen(bool open, bool force = false)
+        {
+            if (!force && open == IsOpen) return;
+            IsOpen = open;
+            if (m_Panel != null) m_Panel.gameObject.SetActive(open);
+            if (open) PlaceAtHand(snap: true);
+            else Pinned = false;
+            OpenChanged?.Invoke(open);
+        }
+
+        void Update()
+        {
+            if (detector == null) detector = GestureDetector.Instance;
+            if (detector == null || m_Panel == null) return;
+            float dt = Time.unscaledDeltaTime;
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.mKey.wasPressedThisFrame)
+            {
+                if (!IsOpen) SetOpen(true);
+                Pinned = !Pinned;
+            }
+
+            bool palmToFace = detector.IsPalmTowardHead(HandSide.Left);
+            if (!IsOpen)
+            {
+                m_OpenTimer = palmToFace ? m_OpenTimer + dt : 0f;
+                if (m_OpenTimer >= openDelay) { SetOpen(true); m_CloseTimer = 0f; }
+                return;
+            }
+
+            bool fingerNear = FingerNearPanel(out Vector3 tipInPanel, out bool hasTip);
+            if (!Pinned)
+            {
+                m_CloseTimer = palmToFace || fingerNear ? 0f : m_CloseTimer + dt;
+                if (m_CloseTimer >= closeDelay) { SetOpen(false); return; }
+                if (palmToFace && !fingerNear) PlaceAtHand(snap: false);
+            }
+
+            foreach (var b in m_Buttons.ToArray())
+            {
+                if (b == null) continue;
+                Vector3 tipLocal = hasTip ? m_Panel.InverseTransformPoint(detector.GetState(HandSide.Right).indexTip) : Vector3.zero;
+                Vector3 btnLocal = b.transform.parent == m_Panel ? Vector3.zero : m_Content.localPosition;
+                if (b.UpdateTouch(tipLocal - btnLocal, hasTip)) break; // un botón por frame
+            }
+
+            HandleMouse();
+        }
+
+        bool FingerNearPanel(out Vector3 tipInPanel, out bool hasTip)
+        {
+            tipInPanel = Vector3.zero;
+            var r = detector.GetState(HandSide.Right);
+            hasTip = r != null && r.isTracked && detector.GetPose(HandSide.Right) != HandPose.Fist;
+            if (!hasTip) return false;
+            tipInPanel = m_Panel.InverseTransformPoint(r.indexTip);
+            return Mathf.Abs(tipInPanel.x) < Width && tipInPanel.y < 0.05f && tipInPanel.y > -0.3f && Mathf.Abs(tipInPanel.z) < 0.12f;
+        }
+
+        void PlaceAtHand(bool snap)
+        {
+            var cam = Camera.main;
+            var L = detector.GetState(HandSide.Left);
+            if (cam == null || L == null || !L.isTracked) return;
+
+            Vector3 target = L.palmPosition + Vector3.up * heightAbovePalm;
+            Quaternion rot = Quaternion.LookRotation(target - cam.transform.position, Vector3.up);
+            float k = snap ? 1f : 1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime);
+            m_Panel.position = Vector3.Lerp(m_Panel.position, target, k);
+            m_Panel.rotation = Quaternion.Slerp(m_Panel.rotation, rot, k);
+        }
+
+        void HandleMouse()
+        {
+            var mouse = Mouse.current;
+            var cam = Camera.main;
+            if (mouse == null || cam == null || !mouse.leftButton.wasPressedThisFrame) return;
+            int ui = LayerMask.NameToLayer("UI");
+            int mask = ui >= 0 ? 1 << ui : ~0;
+            Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+            if (Physics.Raycast(ray, out RaycastHit hit, 5f, mask, QueryTriggerInteraction.Collide))
+            {
+                var b = hit.collider.GetComponent<MenuButton>();
+                if (b != null) b.Press();
+            }
+        }
+    }
+}

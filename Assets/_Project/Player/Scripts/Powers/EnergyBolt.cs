@@ -1,0 +1,85 @@
+using SGI.Shared;
+using UnityEngine;
+
+namespace SGI.Player
+{
+    /// <summary>
+    /// B2 · Bola de energía del disparo rápido. Avanza con SphereCast cada frame (sin Rigidbody),
+    /// así no atraviesa paredes finas aunque vaya rápida.
+    /// </summary>
+    public class EnergyBolt : MonoBehaviour
+    {
+        [SerializeField] float radius = 0.03f;
+        [SerializeField] float maxLifetime = 3f;
+        [SerializeField] Renderer[] tintRenderers;
+        [SerializeField] TrailRenderer trail;
+
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+
+        Vector3 m_Dir;
+        float m_Speed, m_Damage, m_Life;
+        Color m_Color;
+        int m_Mask;
+        System.Action<EnergyBolt, RaycastHit?> m_OnFinish;
+        MaterialPropertyBlock m_Mpb;
+
+        public Color Color => m_Color;
+
+        public void Launch(Vector3 direction, float speed, float damage, Color color,
+                           System.Action<EnergyBolt, RaycastHit?> onFinish)
+        {
+            m_Dir = direction.normalized;
+            m_Speed = speed;
+            m_Damage = damage;
+            m_Color = color;
+            m_Life = maxLifetime;
+            m_Mask = Layers.PowerHitMask;
+            m_OnFinish = onFinish;
+
+            m_Mpb ??= new MaterialPropertyBlock();
+            m_Mpb.SetColor(BaseColor, color);
+            if (tintRenderers != null)
+                foreach (var r in tintRenderers) if (r) r.SetPropertyBlock(m_Mpb);
+            if (trail)
+            {
+                trail.Clear();
+                trail.startColor = color;
+                trail.endColor = new Color(color.r, color.g, color.b, 0f);
+            }
+        }
+
+        void Update()
+        {
+            float step = m_Speed * Time.deltaTime;
+            Vector3 pos = transform.position;
+
+            if (Physics.SphereCast(pos, radius, m_Dir, out RaycastHit hit, step, m_Mask, QueryTriggerInteraction.Ignore))
+            {
+                transform.position = hit.point;
+                var target = hit.collider.GetComponentInParent<IDamageable>();
+                if (target != null && target.IsAlive)
+                {
+                    target.TakeDamage(new DamageInfo(m_Damage, hit.point, m_Dir, DamageSource.QuickShot));
+                }
+                else
+                {
+                    GameEvents.RaisePowerImpacted(new PowerImpact(hit.point, hit.normal, hit.collider, DamageSource.QuickShot, 0.06f));
+                }
+                Finish(hit);
+                return;
+            }
+
+            transform.position = pos + m_Dir * step;
+            m_Life -= Time.deltaTime;
+            if (m_Life <= 0f) Finish(null);
+        }
+
+        void Finish(RaycastHit? hit)
+        {
+            var cb = m_OnFinish;
+            m_OnFinish = null;
+            if (cb != null) cb(this, hit);
+            else gameObject.SetActive(false);
+        }
+    }
+}

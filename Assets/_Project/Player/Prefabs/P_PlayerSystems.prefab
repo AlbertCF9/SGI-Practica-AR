@@ -1,0 +1,199 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7335450704125446037
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1890139577968003195}
+  - component: {fileID: 825276111291347796}
+  - component: {fileID: 7864513318119793598}
+  - component: {fileID: 8466404726068364181}
+  - component: {fileID: 215120335744571196}
+  - component: {fileID: 4380597119889051448}
+  - component: {fileID: 7141820221290512782}
+  - component: {fileID: 2240579156540953035}
+  - component: {fileID: 2981613928521798593}
+  - component: {fileID: 4951360998745591564}
+  m_Layer: 0
+  m_Name: P_PlayerSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1890139577968003195
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &825276111291347796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7195a425a2f8ef34692b367c137aa9cc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.HandTracker
+  trackingSpace: {fileID: 0}
+  invertPalmNormal: 0
+  directionSmoothing: 0.5
+--- !u!114 &7864513318119793598
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6dc2d0c9d5acd07469c02ec1c8632544, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.HandSimulator
+  tracker: {fileID: 825276111291347796}
+  lookSensitivity: 0.15
+  moveSpeed: 1.5
+  rightHandOffset: {x: 0.18, y: -0.22, z: 0.45}
+  leftHandOffset: {x: -0.18, y: -0.22, z: 0.45}
+--- !u!114 &8466404726068364181
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 059f3c856819a1041bb315c51dc29b65, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.GestureDetector
+  tracker: {fileID: 825276111291347796}
+  confirmTime: 0.06
+  thumbDownDistance: 0.035
+  thumbUpDistance: 0.05
+  pinchDistance: 0.025
+--- !u!114 &215120335744571196
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79d35ee15f2c9d34d83cbc9eb3631571, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.GestureDebugView
+  detector: {fileID: 8466404726068364181}
+  debugMaterial: {fileID: 2100000, guid: a0f8d70407918ae44b40dc60bdde42c7, type: 2}
+  jointSize: 0.012
+--- !u!114 &4380597119889051448
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09f6506fab1b11d4087e360624db6085, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.QuickShot
+  detector: {fileID: 8466404726068364181}
+  boltPrefab: {fileID: 2262628034663626913, guid: af01ee8ffa75a044fa7fa4688abe0a9d, type: 3}
+  impactPrefab: {fileID: 8474225625661844100, guid: b4cdeda1d857c58499b927898ad5bf53, type: 3}
+  muzzleMaterial: {fileID: 2100000, guid: 6e12ef3aa356351408074643a8962fbc, type: 2}
+  muzzleSize: 0.025
+  aimAssistRange: 20
+--- !u!114 &7141820221290512782
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a4ed40cfaa086346807fea980302e82, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.ChargedBeam
+  detector: {fileID: 8466404726068364181}
+  orbMaterial: {fileID: 2100000, guid: 6e12ef3aa356351408074643a8962fbc, type: 2}
+  beamMaterial: {fileID: 2100000, guid: 9468b309f6b505b40bd48ee9b494f79c, type: 2}
+  impactPrefab: {fileID: 8474225625661844100, guid: b4cdeda1d857c58499b927898ad5bf53, type: 3}
+  handsMaxDistance: 0.2
+  palmsForwardDot: 0.15
+  pushSpeed: 0.9
+  cancelGrace: 0.3
+  chargeTime: 1.2
+  minCharge: 0.35
+  minDamage: 60
+  maxDamage: 150
+  range: 25
+  minRadius: 0.06
+  maxRadius: 0.18
+  beamDuration: 0.45
+--- !u!114 &2240579156540953035
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: df9cb7e4125793549bc69d336b997386, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.WristMenu
+  detector: {fileID: 8466404726068364181}
+  panelMaterial: {fileID: 2100000, guid: a498ce190c97f654eb045b786588e34a, type: 2}
+  buttonMaterial: {fileID: 2100000, guid: 98baeffd9040b9743a9b170b902b00d4, type: 2}
+  openDelay: 0.3
+  closeDelay: 0.6
+  followSpeed: 14
+  heightAbovePalm: 0.15
+--- !u!114 &2981613928521798593
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71e2604a2ad24b543bcf26b8bee0e02d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.DeathScreen
+  health: {fileID: 0}
+  distance: 1.2
+  followSpeed: 4
+--- !u!114 &4951360998745591564
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 33297753e20229d48b63f4a15a426cd3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.PlayerDebugKeys
+  damagePerHit: 15
