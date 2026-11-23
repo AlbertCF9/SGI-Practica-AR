@@ -1,0 +1,82 @@
+using System.Collections.Generic;
+using SGI.Shared;
+using UnityEngine;
+
+namespace SGI.World
+{
+    /// <summary>
+    /// CONTRATO con B: ZombieSpawner.Spawn(posición). Crea zombis reutilizando los que ya han muerto
+    /// (sin Instantiate/Destroy en plena partida, para cuidar el rendimiento en Quest 3).
+    /// Respeta GameSettings.maxZombies. Los portales (A4) y el director de oleadas (B8) lo llamarán.
+    /// </summary>
+    public class ZombieSpawner : MonoBehaviour
+    {
+        [SerializeField] Zombie zombiePrefab;
+        [SerializeField] int prewarm = 6;
+
+        public static ZombieSpawner Instance { get; private set; }
+
+        readonly List<Zombie> m_All = new List<Zombie>();
+        readonly Stack<Zombie> m_Free = new Stack<Zombie>();
+
+        /// <summary>Zombis vivos o muriendo (los que cuentan para el máximo).</summary>
+        public int ActiveCount => m_All.Count - m_Free.Count;
+        public IReadOnlyList<Zombie> All => m_All;
+
+        void Awake()
+        {
+            Instance = this;
+            for (int i = 0; i < prewarm && zombiePrefab != null; i++) Create(false);
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>Hace aparecer un zombi en esa posición. Devuelve null si se ha llegado al máximo.</summary>
+        public static Zombie Spawn(Vector3 position)
+        {
+            return Instance != null ? Instance.SpawnInternal(position) : null;
+        }
+
+        /// <summary>Elimina todos los zombis (al reiniciar o al cerrar los portales).</summary>
+        public static void KillAll()
+        {
+            if (Instance == null) return;
+            foreach (var z in Instance.m_All)
+                if (z != null && z.IsAlive) z.Kill();
+        }
+
+        Zombie SpawnInternal(Vector3 position)
+        {
+            if (ActiveCount >= GameSettings.Instance.maxZombies) return null;
+
+            var z = m_Free.Count > 0 ? m_Free.Pop() : Create(true);
+            if (z == null) return null;
+            z.Activate(position);
+            GameEvents.RaiseZombieSpawned(z.gameObject);
+            return z;
+        }
+
+        Zombie Create(bool inUse)
+        {
+            if (zombiePrefab == null) return null;
+            var z = Instantiate(zombiePrefab, transform);
+            z.name = "Zombie";
+            z.Finished += OnFinished;
+            m_All.Add(z);
+            if (!inUse)
+            {
+                z.gameObject.SetActive(false);
+                m_Free.Push(z);
+            }
+            return z;
+        }
+
+        void OnFinished(Zombie z)
+        {
+            if (z != null && !m_Free.Contains(z)) m_Free.Push(z);
+        }
+    }
+}
