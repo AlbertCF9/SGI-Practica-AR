@@ -1,0 +1,130 @@
+using SGI.Shared;
+using UnityEngine;
+using UnityEngine.XR.ARFoundation;
+
+namespace SGI.World
+{
+    /// <summary>
+    /// A1 · Carga la sala real desde las gafas (Meta Space Setup) y la vuelca en RoomModel:
+    ///  - ARPlaneManager  → planos con su tipo de superficie (suelo, pared, techo, mesa...), capa SceneMesh.
+    ///  - ARBoundingBoxManager → cajas de los muebles, capa Furniture.
+    ///  - ARMeshManager   → malla de la sala (colisiones y oclusión), capa SceneMesh.
+    /// En el editor (sin gafas) no hace nada: la sala falsa de Sandbox_A ya trae sus SceneSurface.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public class ARSceneLoader : MonoBehaviour
+    {
+        [SerializeField] ARPlaneManager planeManager;
+        [SerializeField] ARBoundingBoxManager boundingBoxManager;
+        [SerializeField] ARMeshManager meshManager;
+
+        [Tooltip("Aviso en pantalla (Debug.Log) cuando se carga o cambia algo de la sala.")]
+        [SerializeField] bool verbose = false;
+
+        const string ScenePermission = "com.oculus.permission.USE_SCENE";
+
+        int m_LayerMesh, m_LayerFurniture;
+
+        void Awake()
+        {
+            m_LayerMesh = Mathf.Max(0, LayerMask.NameToLayer(Layers.SceneMesh));
+            m_LayerFurniture = Mathf.Max(0, LayerMask.NameToLayer(Layers.Furniture));
+            // ARMeshManager no puede ir en un prefab (necesita un XR Origin como padre): vive en la escena.
+            if (meshManager == null) meshManager = FindFirstObjectByType<ARMeshManager>(FindObjectsInactive.Include);
+        }
+
+        void OnEnable()
+        {
+            RequestScenePermission();
+            if (planeManager != null) planeManager.trackablesChanged.AddListener(OnPlanesChanged);
+            if (boundingBoxManager != null) boundingBoxManager.trackablesChanged.AddListener(OnBoxesChanged);
+            if (meshManager != null) meshManager.meshesChanged += OnMeshesChanged;
+        }
+
+        void OnDisable()
+        {
+            if (planeManager != null) planeManager.trackablesChanged.RemoveListener(OnPlanesChanged);
+            if (boundingBoxManager != null) boundingBoxManager.trackablesChanged.RemoveListener(OnBoxesChanged);
+            if (meshManager != null) meshManager.meshesChanged -= OnMeshesChanged;
+        }
+
+        /// <summary>Los planos y las cajas de Meta solo llegan si la app tiene el permiso de escena.</summary>
+        static void RequestScenePermission()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission))
+                UnityEngine.Android.Permission.RequestUserPermission(ScenePermission);
+#endif
+        }
+
+        // ------------------------------------------------------------------ planos
+
+        void OnPlanesChanged(ARTrackablesChangedEventArgs<ARPlane> args)
+        {
+            foreach (var plane in args.added) ApplyPlane(plane);
+            foreach (var plane in args.updated) ApplyPlane(plane);
+        }
+
+        void ApplyPlane(ARPlane plane)
+        {
+            if (plane == null) return;
+            var surface = plane.GetComponent<SceneSurface>();
+            if (surface == null) surface = plane.gameObject.AddComponent<SceneSurface>();
+
+            var type = SurfaceTypeUtil.FromClassification(plane.classifications);
+            var size = new Vector3(plane.size.x, plane.size.y, 0f);
+            surface.Configure(type, SceneSurface.Shape.Plane, size,
+                new Vector3(plane.centerInPlaneSpace.x, 0f, plane.centerInPlaneSpace.y));
+
+            plane.gameObject.layer = m_LayerMesh;
+            if (verbose) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
+        }
+
+        // ------------------------------------------------------------------ cajas de muebles
+
+        void OnBoxesChanged(ARTrackablesChangedEventArgs<ARBoundingBox> args)
+        {
+            foreach (var box in args.added) ApplyBox(box);
+            foreach (var box in args.updated) ApplyBox(box);
+        }
+
+        void ApplyBox(ARBoundingBox box)
+        {
+            if (box == null) return;
+            var surface = box.GetComponent<SceneSurface>();
+            if (surface == null) surface = box.gameObject.AddComponent<SceneSurface>();
+
+            var type = SurfaceTypeUtil.FromClassification(box.classifications);
+            surface.Configure(type, SceneSurface.Shape.Box, box.size, Vector3.zero);
+
+            // Collider de caja del tamaño real (el transform no se escala: así los hijos no se deforman).
+            var col = box.GetComponent<BoxCollider>();
+            if (col == null) col = box.gameObject.AddComponent<BoxCollider>();
+            col.size = box.size;
+            col.center = Vector3.zero;
+
+            box.gameObject.layer = m_LayerFurniture;
+            if (verbose) Debug.Log($"[A1] Caja {type} {box.size.x:0.0}×{box.size.y:0.0}×{box.size.z:0.0} m");
+        }
+
+        // ------------------------------------------------------------------ malla de la sala
+
+        void OnMeshesChanged(ARMeshesChangedEventArgs args)
+        {
+            if (args.added != null)
+                foreach (var mf in args.added) ApplyMesh(mf);
+            if (args.updated != null)
+                foreach (var mf in args.updated) ApplyMesh(mf);
+            if (args.removed != null)
+                foreach (var mf in args.removed)
+                    if (mf != null && mf.TryGetComponent(out MeshRenderer r)) RoomModel.UnregisterMesh(r);
+        }
+
+        void ApplyMesh(MeshFilter mf)
+        {
+            if (mf == null) return;
+            mf.gameObject.layer = m_LayerMesh;
+            if (mf.TryGetComponent(out MeshRenderer r)) RoomModel.RegisterMesh(r);
+        }
+    }
+}

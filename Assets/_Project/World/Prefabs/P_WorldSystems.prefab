@@ -1,0 +1,80 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1324402133106118813
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 399966998515413158}
+  - component: {fileID: 3448827556398503101}
+  - component: {fileID: 3235309292662494035}
+  - component: {fileID: 5597682344338329755}
+  m_Layer: 0
+  m_Name: P_WorldSystems
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &399966998515413158
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3448827556398503101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b3152171d0a55f4fa82aad50d82cbfd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.World.SceneDebug
+  surfaceMaterial: {fileID: 2100000, guid: a1de0a9c9fb6ae041a6f71480c9ef486, type: 2}
+  surfaceAlpha: 0.28
+  showLabels: 1
+  labelSize: 0.012
+--- !u!114 &3235309292662494035
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84ee66cb9744d0c4990f3e6cb1cf5cae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.World.ZombieSpawner
+  zombiePrefab: {fileID: 127342059914023946, guid: 9fb023b649acc494d9c77fee18607b75, type: 3}
+  prewarm: 6
+--- !u!114 &5597682344338329755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f3e43e9a74600743a09a698d7b774e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.World.WorldDebugKeys
+  spawnDistance: 3
+  debugDamage: 25

@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SGI.World
+{
+    /// <summary>
+    /// A1 · Modelo de la sala real. Recoge todas las SceneSurface (planos y cajas de muebles) que
+    /// aparecen en la escena, venga de las gafas (ARSceneLoader) o de la sala falsa del editor.
+    /// Lo usan los zombis (A6: escala), los portales (A3), las rutas (A7) y los muebles (A8).
+    /// </summary>
+    public static class RoomModel
+    {
+        static readonly List<SceneSurface> s_Surfaces = new List<SceneSurface>();
+        static readonly List<MeshRenderer> s_Meshes = new List<MeshRenderer>();
+
+        public static IReadOnlyList<SceneSurface> Surfaces => s_Surfaces;
+        /// <summary>Trozos de la malla de la sala (ARMeshManager).</summary>
+        public static IReadOnlyList<MeshRenderer> MeshRenderers => s_Meshes;
+
+        public static event Action<SceneSurface> SurfaceAdded;
+        public static event Action<SceneSurface> SurfaceRemoved;
+        public static event Action<SceneSurface> SurfaceChanged;
+        public static event Action<MeshRenderer> MeshAdded;
+
+        // Con "Enter Play Mode sin recargar dominio" los datos estáticos sobrevivirían entre ejecuciones.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            Clear();
+            SurfaceAdded = null;
+            SurfaceRemoved = null;
+            SurfaceChanged = null;
+            MeshAdded = null;
+        }
+
+        // -------------------------------------------------------------------- registro
+
+        internal static void Register(SceneSurface s)
+        {
+            if (s == null || s_Surfaces.Contains(s)) return;
+            s_Surfaces.Add(s);
+            SurfaceAdded?.Invoke(s);
+        }
+
+        internal static void Unregister(SceneSurface s)
+        {
+            if (s_Surfaces.Remove(s)) SurfaceRemoved?.Invoke(s);
+        }
+
+        internal static void NotifySurfaceChanged(SceneSurface s) => SurfaceChanged?.Invoke(s);
+
+        public static void RegisterMesh(MeshRenderer r)
+        {
+            if (r == null || s_Meshes.Contains(r)) return;
+            s_Meshes.Add(r);
+            MeshAdded?.Invoke(r);
+        }
+
+        public static void UnregisterMesh(MeshRenderer r) => s_Meshes.Remove(r);
+
+        /// <summary>Para los tests y al reiniciar la escena en el editor.</summary>
+        public static void Clear()
+        {
+            s_Surfaces.Clear();
+            s_Meshes.Clear();
+        }
+
+        // -------------------------------------------------------------------- consultas
+
+        public static IEnumerable<SceneSurface> Of(SurfaceType type)
+        {
+            for (int i = 0; i < s_Surfaces.Count; i++)
+                if (s_Surfaces[i] != null && s_Surfaces[i].Type == type) yield return s_Surfaces[i];
+        }
+
+        public static IEnumerable<SceneSurface> Furniture()
+        {
+            for (int i = 0; i < s_Surfaces.Count; i++)
+            {
+                var s = s_Surfaces[i];
+                if (s != null && s.Kind == SceneSurface.Shape.Box && s.Type.IsFurniture()) yield return s;
+            }
+        }
+
+        public static bool HasData => s_Surfaces.Count > 0;
+
+        /// <summary>Altura del suelo (Y). Si no hay suelo detectado: el del origen.</summary>
+        public static float FloorY
+        {
+            get
+            {
+                float best = float.NaN;
+                float area = 0f;
+                foreach (var f in Of(SurfaceType.Floor))
+                {
+                    float a = Mathf.Abs(f.Size.x * f.Size.y);
+                    if (a >= area) { area = a; best = f.Center.y; }
+                }
+                return float.IsNaN(best) ? 0f : best;
+            }
+        }
+
+        /// <summary>Altura libre entre suelo y techo. Si no hay techo detectado: 2,6 m (valor típico).</summary>
+        public static float CeilingHeight
+        {
+            get
+            {
+                float? ceiling = null;
+                foreach (var c in Of(SurfaceType.Ceiling))
+                    ceiling = ceiling.HasValue ? Mathf.Min(ceiling.Value, c.Center.y) : c.Center.y;
+                return ceiling.HasValue ? Mathf.Max(1.5f, ceiling.Value - FloorY) : 2.6f;
+            }
+        }
+
+        /// <summary>Área aproximada del suelo en m². Si no hay suelo detectado: 20 m² (sala media).</summary>
+        public static float FloorArea
+        {
+            get
+            {
+                float total = 0f;
+                foreach (var f in Of(SurfaceType.Floor)) total += Mathf.Abs(f.Size.x * f.Size.y);
+                return total > 0.5f ? total : 20f;
+            }
+        }
+
+        /// <summary>Caja que envuelve toda la sala conocida (paredes, suelo, techo y muebles).</summary>
+        public static bool TryGetRoomBounds(out Bounds bounds)
+        {
+            bounds = default;
+            bool any = false;
+            for (int i = 0; i < s_Surfaces.Count; i++)
+            {
+                var s = s_Surfaces[i];
+                if (s == null) continue;
+                if (!any) { bounds = s.WorldBounds; any = true; }
+                else bounds.Encapsulate(s.WorldBounds);
+            }
+            return any;
+        }
+
+        /// <summary>La puerta más grande detectada (entrada principal de los zombis) o null.</summary>
+        public static SceneSurface MainDoor()
+        {
+            SceneSurface best = null;
+            float area = 0f;
+            foreach (var d in Of(SurfaceType.Door))
+            {
+                float a = Mathf.Abs(d.Size.x * d.Size.y);
+                if (best == null || a > area) { best = d; area = a; }
+            }
+            return best;
+        }
+    }
+}

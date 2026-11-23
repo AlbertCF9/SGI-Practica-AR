@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3286c81f0fc0acc48acfce939493639b, type: 3}
+  m_Name: GameSettings
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Shared.GameSettings
+  mode: 0
+  waveDuration: 60
+  waveBreak: 8
+  startDifficulty: 1
+  zombiesPerSecond: 0.5
+  activePortals: 2
+  doorActive: 1
+  maxZombies: 10
+  allowedTypes: 15
+  zombieScale: 0.85
+  zombieSpeed: 1
+  goreLevel: 2
+  bloodColor: 0
+  maxDecals: 120
+  energyColor: {r: 0.2, g: 0.8, b: 2.5, a: 1}
+  aimAssist: 1
+  aimAssistAngle: 8
+  gestureSensitivity: 0.5
+  quickShotAutoFire: 0
+  quickShotDamage: 25
+  quickShotCooldown: 0.18
+  quickShotSpeed: 14
+  ultimateChargeMode: 2
+  ultimateChargeSeconds: 90
+  ultimateChargeKills: 15
+  playerMaxHealth: 100
+  playerRegenPerSecond: 4
+  playerRegenDelay: 4
+  respawnSeconds: 3
+  showHandDebug: 1
+  showSceneDebug: 0
+  occlusionMode: 3
