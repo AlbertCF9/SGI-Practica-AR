@@ -28,6 +28,8 @@ Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `G
 - **SGI › Configurar proyecto (capas, XR y ajustes)**: capas comunes, OpenXR para Quest 3, Android y `GameSettings`.
 - **SGI › B · Montar escena Sandbox_B**: vuelve a generar materiales, prefabs y la escena.
 - **SGI › B · Prueba automática (Play)**: simula las manos y comprueba disparo, gore, rayo, menú, daño y limpiar sala.
+- **SGI › A+B · Prueba de integración (Play)**: en `Sandbox_A`, los poderes de B matan a los zombis de A, el GORE mancha
+  la sala falsa y `KillAll` (reiniciar) no deja sangre ni cuenta como eliminación.
 
 ## Probar en el editor (sin gafas)
 
@@ -65,10 +67,11 @@ Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetec
 ## Menú (pestañas)
 
 - **Modo**: libre u oleadas, duración de la oleada, descanso y dificultad inicial.
+- **Zombis**: zombis por segundo, portales activos, puerta, máximo a la vez, tipos, tamaño y velocidad.
+  Botones **Aparecer zombi** (delante, sin meterlo en una pared) y **Eliminar zombis**, para probar en las gafas sin teclado.
 - **Gore**: nivel 0–3, color de la sangre, límite de manchas y "Limpiar sala".
 - **Poderes**: color de la energía, ayuda para apuntar, sensibilidad de los gestos y disparo automático.
-- **Depurar**: ver manos, ver malla y planos, modo de oclusión, pausa y reiniciar.
-- La pestaña **Zombis** se añadirá en B7b, cuando estén los parámetros de A.
+- **Depurar**: ver manos, ver malla y planos, modo de oclusión, pausa y reiniciar (elimina zombis, limpia la sala y reaparece).
 
 ## GORE
 

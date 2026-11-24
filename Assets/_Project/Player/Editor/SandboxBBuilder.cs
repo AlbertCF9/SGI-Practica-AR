@@ -493,8 +493,10 @@ namespace SGI.EditorTools
 
         static void AddSceneToBuild(string path)
         {
-            var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
-            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
+            // No se reordena: la primera escena es la que abre la build de las gafas (la integrada).
+            if (EditorBuildSettings.scenes.Any(s => s.path == path)) return;
+            var scenes = EditorBuildSettings.scenes.ToList();
+            scenes.Add(new EditorBuildSettingsScene(path, true));
             EditorBuildSettings.scenes = scenes.ToArray();
         }
     }

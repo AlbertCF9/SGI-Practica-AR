@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SGI.Player;
 using SGI.Shared;
+using SGI.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -13,19 +14,24 @@ namespace SGI.EditorTools
     /// Menú: SGI › B · Prueba automática (Play). Por línea de comandos: -executeMethod SGI.EditorTools.SmokeTestB.RunBatch
     /// Simula las manos escribiendo directamente en HandTracker y comprueba:
     /// disparo rápido, gore y manchas, rayo cargado, menú, daño al jugador y limpiar sala.
+    /// La prueba de integración (SGI › A+B · Prueba de integración) usa Sandbox_A: los poderes de B
+    /// matan a los zombis de A, el GORE mancha la sala falsa y KillAll no deja sangre.
     /// </summary>
     [InitializeOnLoad]
     public static class SmokeTestB
     {
         const string Key = "SGI_SMOKE_B";
         const string BatchKey = "SGI_SMOKE_B_BATCH";
+        const string IntegrationKey = "SGI_SMOKE_AB";
         const string ScenePath = "Assets/_Project/Player/Scenes/Sandbox_B.unity";
+        const string IntegrationScenePath = "Assets/_Project/World/Scenes/Sandbox_A.unity";
 
         static readonly List<string> s_Errors = new List<string>();
         static readonly List<string> s_Results = new List<string>();
         static int s_Step;
         static double s_StepStart;
-        static int s_Shots, s_Beams;
+        static int s_Shots, s_Beams, s_Kills;
+        static Zombie s_Target;
         static bool s_Failed;
 
         static SmokeTestB()
@@ -39,11 +45,17 @@ namespace SGI.EditorTools
 
         public static void RunBatch() => Start(true);
 
-        static void Start(bool batch)
+        [MenuItem("SGI/A+B · Prueba de integración (Play)", priority = 40)]
+        public static void RunIntegrationFromMenu() => Start(false, true);
+
+        public static void RunIntegrationBatch() => Start(true, true);
+
+        static void Start(bool batch, bool integration = false)
         {
             SessionState.SetBool(Key, true);
             SessionState.SetBool(BatchKey, batch);
-            EditorSceneManager.OpenScene(ScenePath);
+            SessionState.SetBool(IntegrationKey, integration);
+            EditorSceneManager.OpenScene(integration ? IntegrationScenePath : ScenePath);
             EditorApplication.playModeStateChanged -= OnPlayModeChanged;
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
             EditorApplication.EnterPlaymode();
@@ -54,7 +66,7 @@ namespace SGI.EditorTools
             if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Key, false))
             {
                 s_Errors.Clear(); s_Results.Clear();
-                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Failed = false;
+                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Kills = 0; s_Failed = false; s_Target = null;
                 s_StepStart = EditorApplication.timeSinceStartup;
                 Application.logMessageReceived += OnLog;
                 EditorApplication.update += Tick;
@@ -99,6 +111,7 @@ namespace SGI.EditorTools
             }
 
             Transform head = cam.transform;
+            if (SessionState.GetBool(IntegrationKey, false)) { TickIntegration(tracker, detector, head, settings); return; }
             switch (s_Step)
             {
                 case 0: // preparar
@@ -194,17 +207,148 @@ namespace SGI.EditorTools
             }
         }
 
+        static void OnZombieKilled(Vector3 p, Vector3 d) => s_Kills++;
+
+        /// <summary>A+B: los poderes de B contra los zombis de A en la sala falsa de Sandbox_A.</summary>
+        static void TickIntegration(HandTracker tracker, GestureDetector detector, Transform head, GameSettings settings)
+        {
+            switch (s_Step)
+            {
+                case 0: // preparar y hacer aparecer un zombi delante
+                {
+                    if (ZombieSpawner.Instance == null)
+                    {
+                        if (Elapsed > 5) { Check("Sandbox_A tiene ZombieSpawner", false); Finish(); }
+                        return;
+                    }
+                    settings.goreLevel = 2;
+                    settings.quickShotAutoFire = false;
+                    settings.aimAssist = true;
+                    GameEvents.ZombieKilled -= OnZombieKilled;
+                    GameEvents.ZombieKilled += OnZombieKilled;
+                    Object.FindFirstObjectByType<QuickShot>().Fired += (_, __, ___) => s_Shots++;
+                    Object.FindFirstObjectByType<ChargedBeam>().Fired += (_, __, ___) => s_Beams++;
+                    s_Target = SpawnAhead(head, 3f);
+                    Check("A: aparece un zombi delante", s_Target != null);
+                    if (s_Target == null) { Finish(); return; }
+                    Next();
+                    break;
+                }
+
+                case 1: // disparar con la pistola de dedos hasta matarlo
+                {
+                    Relaxed(tracker.Left, head);
+                    bool down = ((int)(Elapsed / 0.25)) % 2 == 1; // pulgar arriba/abajo cada 0,25 s
+                    AimGun(tracker.Right, head, s_Target, down);
+                    if (!s_Target.IsAlive || Elapsed > 8)
+                    {
+                        Check($"B mata al zombi de A con el disparo rápido ({s_Shots} disparos)", !s_Target.IsAlive && s_Kills == 1);
+                        Next();
+                    }
+                    break;
+                }
+
+                case 2: // la sangre mancha la sala falsa
+                    Relaxed(tracker.Right, head);
+                    if (Elapsed > 2.5)
+                    {
+                        int n = DecalManager.Instance != null ? DecalManager.Instance.ActiveCount : 0;
+                        Check($"El GORE mancha la sala de A ({n} manchas)", n > 0);
+                        s_Target = SpawnAhead(head, 3f);
+                        Next();
+                    }
+                    break;
+
+                case 3: // esperar a que se levante y mirarlo
+                    if (s_Target == null) { Check("A: aparece un segundo zombi", false); Finish(); return; }
+                    LookAt(head, s_Target);
+                    if (Elapsed > 1.0) Next();
+                    break;
+
+                case 4: // cargar el rayo
+                    LookAt(head, s_Target);
+                    Charge(tracker.Left, head, -1, 0);
+                    Charge(tracker.Right, head, 1, 0);
+                    if (Elapsed > 1.3) Next();
+                    break;
+
+                case 5: // empujar
+                {
+                    LookAt(head, s_Target);
+                    float push = Mathf.Clamp01((float)Elapsed / 0.2f);
+                    Charge(tracker.Left, head, -1, push);
+                    Charge(tracker.Right, head, 1, push);
+                    if (Elapsed > 0.6)
+                    {
+                        Check($"B mata al zombi de A con el rayo cargado ({s_Beams} rayos)", s_Beams >= 1 && !s_Target.IsAlive);
+                        Next();
+                    }
+                    break;
+                }
+
+                case 6: // KillAll: sin sangre ni muerte contada
+                {
+                    Relaxed(tracker.Left, head);
+                    Relaxed(tracker.Right, head);
+                    if (Elapsed < 2.5) break; // dejar que termine el rayo y su sangre
+                    GoreSystem.Instance.ClearRoom();
+                    var z = SpawnAhead(head, 3f);
+                    s_Kills = 0;
+                    ZombieSpawner.KillAll();
+                    Check("KillAll elimina al zombi", z != null && !z.IsAlive);
+                    Check("KillAll no lanza ZombieKilled (no cuenta ni sangra)", s_Kills == 0);
+                    Next();
+                    break;
+                }
+
+                case 7:
+                    if (Elapsed > 2.0)
+                    {
+                        int n = DecalManager.Instance.ActiveCount;
+                        Check($"Tras limpiar y KillAll no hay manchas nuevas ({n})", n == 0);
+                        GameEvents.ZombieKilled -= OnZombieKilled;
+                        Finish();
+                    }
+                    break;
+            }
+        }
+
+        static Zombie SpawnAhead(Transform head, float dist)
+        {
+            Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            return ZombieSpawner.Spawn(head.position + fwd * dist);
+        }
+
+        static Vector3 Chest(Zombie z) => z.transform.position + Vector3.up * z.Height * 0.6f;
+
+        static void LookAt(Transform head, Zombie z)
+        {
+            if (z != null) head.rotation = Quaternion.LookRotation(Chest(z) - head.position);
+        }
+
+        static void AimGun(HandState s, Transform head, Zombie z, bool thumbDown)
+        {
+            Vector3 palm = head.TransformPoint(0.18f, -0.22f, 0.45f);
+            Vector3 dir = (Chest(z) - (palm + head.forward * 0.12f)).normalized;
+            Base(s, palm, -head.up, dir);
+            Ext(s, 0.8f, 1f, 0f, 0f, 0f);
+            s.thumbToIndexDistance = thumbDown ? 0.02f : 0.07f;
+        }
+
         static void Finish()
         {
             EditorApplication.update -= Tick;
             Application.logMessageReceived -= OnLog;
             Check($"Sin errores en consola ({s_Errors.Count})", s_Errors.Count == 0);
-            string report = "[SGI] Prueba automática B:\n" + string.Join("\n", s_Results)
+            string title = SessionState.GetBool(IntegrationKey, false) ? "integración A+B" : "automática B";
+            string report = $"[SGI] Prueba {title}:\n" + string.Join("\n", s_Results)
                             + (s_Errors.Count > 0 ? "\nErrores:\n" + string.Join("\n", s_Errors.Distinct().Take(15)) : "");
             Debug.Log(report);
 
             bool batch = SessionState.GetBool(BatchKey, false);
             SessionState.SetBool(Key, false);
+            SessionState.SetBool(IntegrationKey, false);
             EditorApplication.ExitPlaymode();
             if (batch) EditorApplication.delayCall += () => EditorApplication.Exit(s_Failed ? 1 : 0);
             else EditorUtility.DisplayDialog("SGI · Prueba automática B", string.Join("\n", s_Results), "OK");

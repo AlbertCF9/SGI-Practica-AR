@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SGI.Shared;
+using SGI.World;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,7 +13,7 @@ namespace SGI.Player
     /// El botón "Fijar" lo deja flotando en el sitio para usarlo con calma.
     /// En el editor: Q (mantener) lo abre, M lo fija/suelta y se pulsa con el clic izquierdo del ratón.
     /// Todas las opciones escriben en GameSettings (contrato con A).
-    /// Pestañas: Modo, Gore, Poderes y Depuración. La de Zombis llegará en B7b.
+    /// Pestañas: Modo, Zombis, Gore, Poderes y Depurar.
     /// </summary>
     public class WristMenu : MonoBehaviour
     {
@@ -25,7 +26,7 @@ namespace SGI.Player
         [Tooltip("Separación del panel respecto a la palma izquierda (arriba, en metros).")]
         [SerializeField] float heightAbovePalm = 0.15f;
 
-        const float Width = 0.27f;
+        const float Width = 0.31f;
         const float RowH = 0.03f;
         const float Pad = 0.008f;
         const int FontSize = 48;
@@ -88,6 +89,24 @@ namespace SGI.Player
             modo.rows.Add(new StepRow { label = "Dificultad inicial", min = 1, max = 10, step = 1,
                 get = () => S.startDifficulty, set = v => { S.startDifficulty = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
 
+            var zombis = new Page { name = "Zombis" };
+            zombis.rows.Add(new StepRow { label = "Zombis por segundo", min = 0.1f, max = 3f, step = 0.1f,
+                get = () => S.zombiesPerSecond, set = v => { S.zombiesPerSecond = v; Changed(); }, format = v => $"{v:0.0}/s" });
+            zombis.rows.Add(new StepRow { label = "Portales activos", min = 1, max = 6, step = 1,
+                get = () => S.activePortals, set = v => { S.activePortals = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
+            zombis.rows.Add(new ToggleRow { label = "Entran por la puerta",
+                get = () => S.doorActive, set = v => { S.doorActive = v; Changed(); } });
+            zombis.rows.Add(new StepRow { label = "Máximo a la vez", min = 1, max = 30, step = 1,
+                get = () => S.maxZombies, set = v => { S.maxZombies = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
+            zombis.rows.Add(new CycleRow { label = "Tipos", options = TypePresetNames,
+                get = TypePresetIndex, set = v => { S.allowedTypes = TypePresets[v]; Changed(); } });
+            zombis.rows.Add(new StepRow { label = "Tamaño", min = 0.6f, max = 1.2f, step = 0.05f,
+                get = () => S.zombieScale, set = v => { S.zombieScale = v; Changed(); }, format = v => $"{v * 100:0} %" });
+            zombis.rows.Add(new StepRow { label = "Velocidad", min = 0.5f, max = 2f, step = 0.1f,
+                get = () => S.zombieSpeed, set = v => { S.zombieSpeed = v; Changed(); }, format = v => $"x{v:0.0}" });
+            zombis.rows.Add(new ActionRow { label = "Prueba", button = "Aparecer zombi", action = SpawnZombieInFront });
+            zombis.rows.Add(new ActionRow { label = "Prueba", button = "Eliminar zombis", action = ZombieSpawner.KillAll });
+
             var gore = new Page { name = "Gore" };
             gore.rows.Add(new StepRow { label = "Nivel de gore", min = 0, max = 3, step = 1,
                 get = () => S.goreLevel, set = v => { S.goreLevel = Mathf.RoundToInt(v); Changed(); },
@@ -121,6 +140,7 @@ namespace SGI.Player
             debug.rows.Add(new ActionRow { label = "Partida", button = "Reiniciar", action = Restart });
 
             m_Pages.Add(modo);
+            m_Pages.Add(zombis);
             m_Pages.Add(gore);
             m_Pages.Add(poderes);
             m_Pages.Add(debug);
@@ -140,6 +160,34 @@ namespace SGI.Player
             return best;
         }
 
+        static readonly ZombieTypes[] TypePresets =
+        {
+            ZombieTypes.All, ZombieTypes.Walker, ZombieTypes.Walker | ZombieTypes.Jumper,
+            ZombieTypes.Walker | ZombieTypes.Crawler, ZombieTypes.Walker | ZombieTypes.Climber,
+        };
+        static readonly string[] TypePresetNames = { "Todos", "Caminantes", "+ Saltadores", "+ Reptantes", "+ Trepadores" };
+
+        int TypePresetIndex()
+        {
+            int i = Array.IndexOf(TypePresets, S.allowedTypes);
+            return i >= 0 ? i : 0;
+        }
+
+        /// <summary>Hace aparecer un zombi delante del jugador, sin meterlo dentro de una pared (para probar en las gafas).</summary>
+        static void SpawnZombieInFront()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            Vector3 fwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            fwd.Normalize();
+            float dist = 2.5f;
+            int mask = Layers.PowerHitMask & ~(1 << Mathf.Max(0, LayerMask.NameToLayer(Layers.Zombie)));
+            if (Physics.SphereCast(cam.transform.position, 0.25f, fwd, out RaycastHit hit, dist, mask, QueryTriggerInteraction.Ignore))
+                dist = Mathf.Max(1.2f, hit.distance - 0.4f);
+            ZombieSpawner.Spawn(cam.transform.position + fwd * dist);
+        }
+
         void SetPaused(bool paused)
         {
             m_Paused = paused;
@@ -149,6 +197,7 @@ namespace SGI.Player
         void Restart()
         {
             SetPaused(false);
+            ZombieSpawner.KillAll();
             if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
             var ph = PlayerHealth.Instance;
             if (ph != null) ph.Respawn();

@@ -31,7 +31,8 @@ namespace SGI.World
         /// <summary>Lo llama Zombie al cambiar de estado.</summary>
         public void OnStateChanged(Zombie.State state)
         {
-            if (state == Zombie.State.Dying) m_Disintegrate = GoreSystem.Disintegrate;
+            // Al reiniciar (Kill silencioso) también se desintegra: no hay golpe ni sangre.
+            if (state == Zombie.State.Dying) m_Disintegrate = GoreSystem.Disintegrate || m_Zombie.KilledSilently;
             if (state == Zombie.State.Rising) ResetPose();
         }
 

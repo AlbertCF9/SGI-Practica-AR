@@ -92,6 +92,7 @@ namespace SGI.World
             if (model != null) model.localScale = Vector3.one * (Height / modelBaseHeight);
 
             m_Health = maxHealth;
+            KilledSilently = false;
             m_Flash = 0f;
             m_AttackTimer = attackInterval * 0.5f;
             SetState(State.Rising);
@@ -112,16 +113,29 @@ namespace SGI.World
             }
         }
 
-        /// <summary>Mata al zombi sin que el jugador lo haya hecho (por ejemplo, al reiniciar).</summary>
-        public void Kill() => TakeDamage(new DamageInfo(float.MaxValue, transform.position, -transform.forward, DamageSource.Debug));
-
-        void Die()
+        /// <summary>
+        /// Mata al zombi sin que el jugador lo haya hecho (al reiniciar o con KillAll).
+        /// No lanza ZombieKilled: no hay sangre ni cuenta como eliminación (puntos, carga del ataque definitivo).
+        /// </summary>
+        public void Kill()
         {
+            if (!IsAlive) return;
+            m_DeathDir = -transform.forward;
+            Die(silent: true);
+        }
+
+        void Die(bool silent = false)
+        {
+            KilledSilently = silent;
             SetState(State.Dying);
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+            if (silent) return;
             Vector3 chest = transform.position + Vector3.up * (Height * 0.6f);
             GameEvents.RaiseZombieKilled(chest, m_DeathDir);
         }
+
+        /// <summary>True si murió con Kill() (sin jugador): la animación lo desintegra sin sangre.</summary>
+        public bool KilledSilently { get; private set; }
 
         // ------------------------------------------------------------------ comportamiento
 
