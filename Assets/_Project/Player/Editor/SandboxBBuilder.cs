@@ -73,7 +73,7 @@ namespace SGI.EditorTools
             var menuPanel = Unlit(MatDir + "/M_MenuPanel.mat", new Color(0.04f, 0.06f, 0.09f, 0.88f), true, false, queue: 2990);
             var menuButton = Unlit(MatDir + "/M_MenuButton.mat", new Color(0.16f, 0.22f, 0.3f, 0.95f), true, false, queue: 2995);
             // Semana 3
-            var shield = Unlit(MatDir + "/M_Shield.mat", new Color(0.2f, 0.8f, 1f, 0.25f), true, false, cullOff: true);
+            var shield = Unlit(MatDir + "/M_Shield.mat", new Color(0.2f, 0.8f, 1f, 0.25f), true, true, cullOff: true); // aditivo: brilla como energía
             var shockwave = Unlit(MatDir + "/M_Shockwave.mat", new Color(0.2f, 0.8f, 1f, 0.6f), true, true, cullOff: true);
             var bar = Unlit(MatDir + "/M_UltimateBar.mat", Color.white, true, false, queue: 2995);
 
@@ -226,6 +226,7 @@ namespace SGI.EditorTools
             Set(menu, "panelMaterial", menuPanel);
             Set(menu, "buttonMaterial", menuButton);
             sys.AddComponent<DeathScreen>();
+            sys.AddComponent<WaveDirector>();
             sys.AddComponent<PlayerDebugKeys>();
             return SavePrefab(sys, "P_PlayerSystems");
         }
@@ -332,6 +333,16 @@ namespace SGI.EditorTools
             r.sharedMaterial = energy;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
+            // Halo aditivo alrededor del núcleo
+            var glow = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            glow.name = "Glow";
+            Object.DestroyImmediate(glow.GetComponent<Collider>());
+            glow.transform.SetParent(root.transform, false);
+            glow.transform.localScale = Vector3.one * 0.13f;
+            var gr = glow.GetComponent<Renderer>();
+            gr.sharedMaterial = trailMat;
+            gr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
             var trail = root.AddComponent<TrailRenderer>();
             trail.time = 0.12f;
             trail.widthMultiplier = 0.035f;
@@ -343,6 +354,7 @@ namespace SGI.EditorTools
             var bolt = root.AddComponent<EnergyBolt>();
             SetArray(bolt, "tintRenderers", new Object[] { r });
             Set(bolt, "trail", trail);
+            Set(bolt, "glow", gr);
             SetLayer(root, Layers.Power);
             return SavePrefab(root, "P_EnergyBolt").GetComponent<EnergyBolt>();
         }

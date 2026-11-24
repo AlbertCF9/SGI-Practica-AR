@@ -16,6 +16,14 @@ Shader "SGI/OccludableLit"
         [Toggle] _ReceiveAmbient ("Luz ambiental", Float) = 1
         _SoftEdge ("Borde suave (fracción de la distancia)", Range(0.005, 0.2)) = 0.04
         _DepthBias ("Margen de profundidad (m)", Range(0, 0.2)) = 0.03
+        // Contorno iluminado: ayuda a leer la silueta sobre el passthrough (que es granuloso).
+        _RimColor ("Color del contorno", Color) = (0.45, 0.6, 0.35, 1)
+        _RimPower ("Dureza del contorno", Range(0.5, 8)) = 3
+        // Emisión (ojos): no depende de la luz.
+        _EmissionColor ("Emisión", Color) = (0, 0, 0, 1)
+        // Plano de recorte (a, b, c, d): se descarta lo que queda detrás (a·x + b·y + c·z + d < 0).
+        // Lo usa el zombi al salir de un portal: no se ve la parte que aún está dentro de la pared.
+        [HideInInspector] _ClipPlane ("Plano de recorte", Vector) = (0, 0, 0, 1)
     }
 
     SubShader
@@ -51,6 +59,10 @@ Shader "SGI/OccludableLit"
                 float _ReceiveAmbient;
                 float _SoftEdge;
                 float _DepthBias;
+                float4 _ClipPlane;
+                float4 _RimColor;
+                float _RimPower;
+                float4 _EmissionColor;
             CBUFFER_END
 
             #if defined(XR_HARD_OCCLUSION) || defined(XR_SOFT_OCCLUSION)
@@ -125,12 +137,16 @@ Shader "SGI/OccludableLit"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                clip(dot(float4(input.positionWS, 1.0), _ClipPlane));
 
                 float3 n = normalize(input.normalWS);
                 Light mainLight = GetMainLight();
                 float ndl = saturate(dot(n, mainLight.direction)) * 0.75 + 0.25; // nunca negro del todo
                 float3 ambient = _ReceiveAmbient > 0.5 ? SampleSH(n) * 0.6 : 0;
                 float3 rgb = _BaseColor.rgb * (mainLight.color * ndl + ambient);
+                float3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float rim = pow(1.0 - saturate(dot(n, v)), _RimPower);
+                rgb += _RimColor.rgb * rim * 0.6 + _EmissionColor.rgb;
 
                 float a = _BaseColor.a * Visibility(input.positionWS);
                 clip(a - 0.01);

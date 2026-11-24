@@ -74,7 +74,7 @@ namespace SGI.Shared
         public float respawnSeconds = 3f;
 
         [Header("Depuración")]
-        public bool showHandDebug = true;
+        public bool showHandDebug = false;
         public bool showSceneDebug = false;
         public OcclusionMode occlusionMode = OcclusionMode.Hybrid;
 

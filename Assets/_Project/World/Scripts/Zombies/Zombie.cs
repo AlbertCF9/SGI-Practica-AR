@@ -32,12 +32,14 @@ namespace SGI.World
     /// <summary>
     /// A6 · Zombi base. Implementa IDamageable (B le hace daño con los poderes), anda hacia el jugador
     /// y lo ataca. Al morir lanza GameEvents.ZombieKilled (el GORE de B genera la sangre).
-    /// Provisional hasta la semana 2: sin rutas (A7) camina en línea recta y atraviesa los muebles.
+    /// Camina por la ruta de la NavMesh de la sala (A7), rodeando los muebles; sin NavMesh, en línea recta.
+    /// Puede aparecer levantándose del suelo (Spawn) o saliendo de un portal o de la puerta (A4):
+    /// mientras sale, un plano de recorte oculta la parte que aún está dentro de la pared.
     /// </summary>
     [RequireComponent(typeof(ZombieAnimator))]
     public class Zombie : MonoBehaviour, IDamageable
     {
-        public enum State { Rising, Walking, Attacking, Dying, Dead }
+        public enum State { Rising, Walking, Attacking, Dying, Dead, Emerging }
 
         [Header("Cuerpo")]
         [SerializeField] Transform model;              // se escala a la altura final
@@ -54,6 +56,8 @@ namespace SGI.World
         [SerializeField] float deathTime = 2.2f;
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+        static readonly int ClipPlane = Shader.PropertyToID("_ClipPlane");
+        static readonly Vector4 NoClip = new Vector4(0f, 0f, 0f, 1f);
 
         public bool IsAlive => m_State != State.Dying && m_State != State.Dead;
         public State Current => m_State;
@@ -67,8 +71,29 @@ namespace SGI.World
         float m_Health, m_StateTime, m_Flash, m_AttackTimer;
         Vector3 m_DeathDir;
         ZombieAnimator m_Anim;
+        readonly NavPathFollower m_Path = new NavPathFollower();
+        Vector4 m_Clip = new Vector4(0f, 0f, 0f, 1f);
+        Vector3 m_EmergeDir;
+        float m_EmergeLeft;
+        float m_SpeedMul = 1f;
+
+        /// <summary>La ruta actual tiene al menos dos puntos (para la depuración y las pruebas).</summary>
+        public bool HasPath => m_Path.HasPath;
+        public float SpeedMultiplier => m_SpeedMul;
         MaterialPropertyBlock m_Mpb;
         Color[] m_BaseColors;
+        Color[] m_Variant;           // color de este zombi (variación por aparición)
+        Collider[] m_Colliders;      // en caché: sin buscarlos en cada muerte
+        Renderer[] m_OtherRenderers; // ojos, etc.: solo reciben el plano de recorte
+        bool m_TintDirty;
+        float m_SpeedVariation = 1f;
+
+        // Ropa: cada zombi lleva un color distinto
+        static readonly Color[] ClothPalette =
+        {
+            new Color(0.28f, 0.22f, 0.20f), new Color(0.17f, 0.21f, 0.31f), new Color(0.31f, 0.29f, 0.24f),
+            new Color(0.33f, 0.12f, 0.12f), new Color(0.15f, 0.15f, 0.16f), new Color(0.22f, 0.27f, 0.18f),
+        };
 
         void Awake()
         {
@@ -78,25 +103,83 @@ namespace SGI.World
             for (int i = 0; i < m_BaseColors.Length; i++)
                 m_BaseColors[i] = tintRenderers[i].sharedMaterial.HasProperty(BaseColor)
                     ? tintRenderers[i].sharedMaterial.GetColor(BaseColor) : Color.white;
+            m_Variant = (Color[])m_BaseColors.Clone();
+            m_Colliders = GetComponentsInChildren<Collider>(true);
+
+            var others = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                if (System.Array.IndexOf(tintRenderers, r) < 0) others.Add(r);
+            m_OtherRenderers = others.ToArray();
+        }
+
+        /// <summary>Variación de aspecto y velocidad para que no parezcan clones.</summary>
+        void Randomize()
+        {
+            Color cloth = ClothPalette[UnityEngine.Random.Range(0, ClothPalette.Length)];
+            float skinShade = UnityEngine.Random.Range(0.82f, 1.1f);
+            float skinGreen = UnityEngine.Random.Range(0.9f, 1.12f);
+            for (int i = 0; i < m_BaseColors.Length; i++)
+            {
+                Color b = m_BaseColors[i];
+                bool isCloth = b.r + b.g + b.b < 0.9f;
+                m_Variant[i] = isCloth
+                    ? cloth * UnityEngine.Random.Range(0.92f, 1.08f)
+                    : new Color(b.r * skinShade, b.g * skinShade * skinGreen, b.b * skinShade, b.a);
+                m_Variant[i].a = b.a;
+            }
+            m_SpeedVariation = UnityEngine.Random.Range(0.9f, 1.12f);
+            m_TintDirty = true;
         }
 
         /// <summary>Pone el zombi en juego en esa posición (en el suelo). Sirve también para reutilizar zombis.</summary>
         public void Activate(Vector3 position)
         {
+            Prepare(position);
+            FaceTarget(true);
+            SetState(State.Rising);
+            ApplyTint(0f);
+        }
+
+        /// <summary>
+        /// A4 · Sale de un portal o de la puerta: empieza detrás de la pared (inside) y camina en outDir
+        /// la distancia indicada. clipPlane (a, b, c, d) oculta lo que queda detrás de la pared.
+        /// </summary>
+        public void ActivateEmerging(Vector3 inside, Vector3 outDir, Vector4 clipPlane, float distance)
+        {
+            Prepare(inside);
+            outDir.y = 0f;
+            m_EmergeDir = outDir.sqrMagnitude > 0.001f ? outDir.normalized : transform.forward;
+            m_EmergeLeft = distance;
+            m_Clip = clipPlane;
+            transform.rotation = Quaternion.LookRotation(m_EmergeDir, Vector3.up);
+            SetState(State.Emerging);
+            ApplyTint(0f);
+        }
+
+        /// <summary>Dificultad de la oleada (B8): multiplica la velocidad y la vida de este zombi.</summary>
+        public void ApplyDifficulty(float speedMultiplier, float healthMultiplier)
+        {
+            m_SpeedMul = Mathf.Max(0.1f, speedMultiplier);
+            m_Health = maxHealth * Mathf.Max(0.1f, healthMultiplier);
+        }
+
+        void Prepare(Vector3 position)
+        {
             gameObject.SetActive(true);
             position.y = RoomModel.HasData ? RoomModel.FloorY : position.y;
             transform.position = position;
-            FaceTarget(true);
 
-            Height = ZombieSizing.ComputeHeight();
+            Height = ZombieSizing.ComputeHeight() * UnityEngine.Random.Range(0.94f, 1.06f);
             if (model != null) model.localScale = Vector3.one * (Height / modelBaseHeight);
 
             m_Health = maxHealth;
+            m_SpeedMul = 1f;
             KilledSilently = false;
             m_Flash = 0f;
             m_AttackTimer = attackInterval * 0.5f;
-            SetState(State.Rising);
-            ApplyTint(0f);
+            m_Clip = NoClip;
+            m_Path.Reset();
+            Randomize();
         }
 
         // ------------------------------------------------------------------ IDamageable
@@ -106,6 +189,14 @@ namespace SGI.World
             if (!IsAlive) return;
             m_Health -= info.amount;
             m_Flash = 1f;
+            m_TintDirty = true;
+            if (m_Health > 0f && m_State != State.Emerging && m_State != State.Rising)
+            {
+                // Reacción al golpe: retrocede un poco y echa el cuerpo atrás
+                Vector3 push = info.direction; push.y = 0f;
+                if (push.sqrMagnitude > 0.001f) transform.position += push.normalized * Mathf.Min(0.08f, info.amount * 0.003f);
+                m_Anim.TriggerHit();
+            }
             if (m_Health <= 0f)
             {
                 m_DeathDir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : -transform.forward;
@@ -128,7 +219,7 @@ namespace SGI.World
         {
             KilledSilently = silent;
             SetState(State.Dying);
-            foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
+            foreach (var c in m_Colliders) c.enabled = false;
             if (silent) return;
             Vector3 chest = transform.position + Vector3.up * (Height * 0.6f);
             GameEvents.RaiseZombieKilled(chest, m_DeathDir);
@@ -143,8 +234,8 @@ namespace SGI.World
         {
             m_State = s;
             m_StateTime = 0f;
-            if (s == State.Rising)
-                foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = true;
+            if (s == State.Rising || s == State.Emerging)
+                foreach (var c in m_Colliders) c.enabled = true;
             m_Anim.OnStateChanged(s);
         }
 
@@ -154,8 +245,13 @@ namespace SGI.World
             float dt = Time.deltaTime;
             m_StateTime += dt;
 
-            m_Flash = Mathf.MoveTowards(m_Flash, 0f, dt * 6f);
-            ApplyTint(m_Flash);
+            // Solo se actualizan los colores cuando cambian (parpadeo, recorte, aparición)
+            if (m_Flash > 0f || m_TintDirty)
+            {
+                m_Flash = Mathf.MoveTowards(m_Flash, 0f, dt * 6f);
+                ApplyTint(m_Flash);
+                m_TintDirty = m_Flash > 0f;
+            }
 
             switch (m_State)
             {
@@ -163,6 +259,20 @@ namespace SGI.World
                     FaceTarget(false);
                     if (m_StateTime >= riseTime) SetState(State.Walking);
                     break;
+
+                case State.Emerging:
+                {
+                    float step = baseSpeed * GameSettings.Instance.zombieSpeed * m_SpeedMul * m_SpeedVariation * 0.8f * dt;
+                    transform.position += m_EmergeDir * step;
+                    m_EmergeLeft -= step;
+                    if (m_EmergeLeft <= 0f)
+                    {
+                        m_Clip = NoClip; // ya está entero dentro de la sala
+                        m_TintDirty = true;
+                        SetState(State.Walking);
+                    }
+                    break;
+                }
 
                 case State.Walking:
                     UpdateWalking(dt);
@@ -208,13 +318,16 @@ namespace SGI.World
 
         void UpdateWalking(float dt)
         {
-            float dist = DistanceToTarget(out var dir);
-            FaceTarget(false);
+            float dist = DistanceToTarget(out _);
 
             if (dist > stopDistance)
             {
-                float speed = baseSpeed * GameSettings.Instance.zombieSpeed;
-                transform.position += dir * (Mathf.Min(speed * dt, dist - stopDistance));
+                // A7: dirección según la ruta de la NavMesh (rodea los muebles)
+                Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
+                if (dir.sqrMagnitude < 0.0001f) DistanceToTarget(out dir);
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
+                float speed = baseSpeed * GameSettings.Instance.zombieSpeed * m_SpeedMul * m_SpeedVariation;
+                transform.position += dir * Mathf.Min(speed * dt, dist - stopDistance);
             }
             else
             {
@@ -255,8 +368,16 @@ namespace SGI.World
             for (int i = 0; i < tintRenderers.Length; i++)
             {
                 if (tintRenderers[i] == null) continue;
-                m_Mpb.SetColor(BaseColor, Color.Lerp(m_BaseColors[i], Color.white, flash));
+                m_Mpb.SetColor(BaseColor, Color.Lerp(m_Variant[i], Color.white, flash));
+                m_Mpb.SetVector(ClipPlane, m_Clip);
                 tintRenderers[i].SetPropertyBlock(m_Mpb);
+            }
+            // Ojos y demás piezas: solo el recorte (conservan su color)
+            if (m_OtherRenderers != null)
+            {
+                m_Mpb.Clear();
+                m_Mpb.SetVector(ClipPlane, m_Clip);
+                foreach (var r in m_OtherRenderers) if (r != null) r.SetPropertyBlock(m_Mpb);
             }
         }
 

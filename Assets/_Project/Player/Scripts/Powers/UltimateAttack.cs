@@ -43,8 +43,8 @@ namespace SGI.Player
         float m_Charge, m_Gather, m_Lost, m_WaveTime;
         Vector3 m_Center;
 
-        Transform m_Orb, m_Wave, m_BarRoot, m_BarFill;
-        Renderer m_OrbR, m_WaveR, m_FillR;
+        Transform m_Orb, m_Wave, m_BarRoot, m_BarFill, m_Ring;
+        Renderer m_OrbR, m_WaveR, m_FillR, m_RingR;
         Light m_Flash;
         AudioSource m_Hum;
         MaterialPropertyBlock m_Mpb;
@@ -65,6 +65,19 @@ namespace SGI.Player
             m_Mpb = new MaterialPropertyBlock();
             m_Orb = MakeSphere("UltimateOrb", orbMaterial, out m_OrbR);
             m_Wave = MakeSphere("UltimateShockwave", shockwaveMaterial, out m_WaveR);
+
+            // Anillo que se expande por el suelo real
+            var ringGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            ringGo.name = "UltimateGroundRing";
+            Destroy(ringGo.GetComponent<Collider>());
+            ringGo.transform.SetParent(transform, false);
+            m_Ring = ringGo.transform;
+            m_RingR = ringGo.GetComponent<Renderer>();
+            m_RingR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (shockwaveMaterial) m_RingR.sharedMaterial = shockwaveMaterial;
+            int powerLayer = Layers.Index(Layers.Power);
+            if (powerLayer >= 0) ringGo.layer = powerLayer;
+            ringGo.SetActive(false);
 
             m_BarRoot = new GameObject("UltimateBar").transform;
             m_BarRoot.SetParent(transform, false);
@@ -202,12 +215,22 @@ namespace SGI.Player
                     m_Wave.position = m_Center;
                     m_Wave.localScale = Vector3.one * (radius * 2f * e);
                     Color c = s.energyColor;
-                    m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, (1f - k) * 0.8f));
+                    m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, (1f - k) * 0.35f));
                     m_WaveR.SetPropertyBlock(m_Mpb);
+
+                    // Anillo del suelo: más rápido que la esfera y más brillante
+                    float kr = Mathf.Clamp01(m_WaveTime / (shockwaveTime * 0.8f));
+                    float er = 1f - (1f - kr) * (1f - kr) * (1f - kr);
+                    m_Ring.localScale = new Vector3(radius * 2.2f * er, radius * 2.2f * er, 1f);
+                    m_Mpb.SetTexture("_BaseMap", FxTextures.Ring);
+                    m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, (1f - kr) * 1.2f));
+                    m_RingR.SetPropertyBlock(m_Mpb);
+                    m_Mpb.Clear();
                     m_Flash.intensity = Mathf.Lerp(8f, 0f, k * 1.5f);
                     if (k >= 1f)
                     {
                         m_Wave.gameObject.SetActive(false);
+                        m_Ring.gameObject.SetActive(false);
                         m_Flash.enabled = false;
                         m_State = State.Idle;
                     }
@@ -287,6 +310,11 @@ namespace SGI.Player
             // Efectos
             m_WaveTime = 0f;
             m_Wave.gameObject.SetActive(true);
+            float floorY = SGI.World.RoomModel.HasData ? SGI.World.RoomModel.FloorY : head.position.y - 1.6f;
+            m_Ring.gameObject.SetActive(true);
+            m_Ring.position = new Vector3(m_Center.x, floorY + 0.02f, m_Center.z);
+            m_Ring.rotation = Quaternion.Euler(90f, 0f, 0f);
+            m_Ring.localScale = Vector3.zero;
             m_Flash.transform.position = m_Center;
             m_Flash.color = GameSettings.Instance.energyColor;
             m_Flash.enabled = true;

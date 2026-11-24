@@ -13,6 +13,8 @@ namespace SGI.Player
         [SerializeField] float maxLifetime = 3f;
         [SerializeField] Renderer[] tintRenderers;
         [SerializeField] TrailRenderer trail;
+        [Tooltip("Halo aditivo alrededor del núcleo (más tenue).")]
+        [SerializeField] Renderer glow;
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
@@ -40,6 +42,11 @@ namespace SGI.Player
             m_Mpb.SetColor(BaseColor, color);
             if (tintRenderers != null)
                 foreach (var r in tintRenderers) if (r) r.SetPropertyBlock(m_Mpb);
+            if (glow)
+            {
+                m_Mpb.SetColor(BaseColor, new Color(color.r * 0.45f, color.g * 0.45f, color.b * 0.45f, 0.55f));
+                glow.SetPropertyBlock(m_Mpb);
+            }
             if (trail)
             {
                 trail.Clear();

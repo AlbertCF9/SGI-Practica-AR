@@ -41,6 +41,6 @@ MonoBehaviour:
   playerRegenPerSecond: 4
   playerRegenDelay: 4
   respawnSeconds: 3
-  showHandDebug: 1
+  showHandDebug: 0
   showSceneDebug: 0
   occlusionMode: 3

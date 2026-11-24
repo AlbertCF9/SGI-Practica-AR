@@ -11,6 +11,8 @@ GameObject:
   - component: {fileID: 399966998515413158}
   - component: {fileID: 3448827556398503101}
   - component: {fileID: 3235309292662494035}
+  - component: {fileID: 6488931429977751035}
+  - component: {fileID: 5343415501762022308}
   - component: {fileID: 5597682344338329755}
   m_Layer: 0
   m_Name: P_WorldSystems
@@ -64,6 +66,46 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SGI.World.ZombieSpawner
   zombiePrefab: {fileID: 127342059914023946, guid: 9fb023b649acc494d9c77fee18607b75, type: 3}
   prewarm: 6
+--- !u!114 &6488931429977751035
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 645b72e5e60be9c49b7f7f009bf1fc0d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.World.RoomNavMesh
+  agentRadius: 0.22
+  agentHeight: 1.3
+  agentClimb: 0.2
+  maxSlope: 35
+  voxelSize: 0.05
+  rebuildDelay: 1.5
+--- !u!114 &5343415501762022308
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1324402133106118813}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb4e1e6c89145804b8acff96f28c76b4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.World.PortalManager
+  swirlMaterial: {fileID: 2100000, guid: 63e43926a28047d4cb32a62218914373, type: 2}
+  crackMaterial: {fileID: 2100000, guid: 495a6e3738e85414abf1b6960c6ab290, type: 2}
+  warningTime: 3
+  emergeDistance: 0.95
+  insideOffset: 0.55
+  wallSpacing: 1.3
+  wallMargin: 0.6
+  doorWindowClearance: 1
+  portalWidth: 0.85
+  ultimateCloseSeconds: 5
 --- !u!114 &5597682344338329755
 MonoBehaviour:
   m_ObjectHideFlags: 0

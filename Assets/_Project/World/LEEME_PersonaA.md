@@ -60,6 +60,32 @@ estantería) solo existe en el editor. Los controles de la mano son los de B (ve
 Altura = 1,55 m × `GameSettings.zombieScale` (por defecto 0,85 → 1,32 m). Se limita al 55 % de la altura libre de la
 sala y se encoge hasta un 15 % si el suelo mide menos de 12 m². Mínimo 0,9 m.
 
+## Semana 2 (A3, A4, A5, A7) — hecha por Henry en la rama `henry`
+
+| Tarea | Scripts |
+|---|---|
+| A7 Rutas por la sala | `Scripts/Navigation/RoomNavMesh.cs` (NavMesh en tiempo real y `NavPathFollower`) |
+| A3 Puerta y puntos de aparición, portales a mano | `Scripts/Portals/PortalManager.cs` |
+| A4 Portales | `Scripts/Portals/Portal.cs`, recorte `_ClipPlane` en `Shaders/SGI_OccludableLit.shader` |
+| A5 Avisos | `Portal.cs`: grieta, luz roja, gruñido 3D y `GameEvents.PortalOpening` |
+| Pruebas | `Editor/SmokeTestW2.cs` (menú **SGI › A · Prueba semana 2**) |
+
+- **NavMesh**: se genera de forma asíncrona con los colisionadores de las capas SceneMesh, Furniture y Default
+  (agente de radio 0,22 m y altura 1,3 m). Se rehace 1,5 s después de que cambie la sala.
+- **Zombi**: `Zombie.ActivateEmerging(dentro, dirección, plano, distancia)` lo hace salir de la pared. Mientras
+  está en el estado `Emerging`, el shader descarta lo que queda detrás del plano. Al andar sigue la ruta
+  (`NavPathFollower`); sin NavMesh va en línea recta. `ApplyDifficulty(velocidad, vida)` lo usan las oleadas.
+- **Puntos de aparición**: la puerta más grande, más puntos cada 1,3 m en las paredes, a más de 1 m de puertas
+  y ventanas. Se descartan los que tienen un mueble delante (`Physics.CheckBox`) o quedan fuera de la NavMesh.
+- **Portales activos**: `GameSettings.activePortals` en las paredes (los colocados a mano primero; después, los
+  más separados entre sí), más la puerta si `doorActive`. `PortalManager.RequestSpawn(max)` empieza el aviso de
+  3 s y después sale el zombi. `CloseAll(segundos)` los cierra; el ataque definitivo los cierra 5 s.
+- **Portales a mano**: menú › Depurar › *Colocar portales (pellizco)* y pellizcar con la mano derecha apuntando a
+  una pared (se ve una vista previa). *Quitar* los elimina.
+- Si la sala no tiene paredes detectadas, los zombis aparecen delante del jugador levantándose del suelo.
+
+Pendiente: A8 (muebles), A9 (tipos), A10 (cercanía y contorno), A13 (jefe), A14 (rendimiento).
+
 ## Pendiente / limitaciones conocidas
 
 - **Oclusión por profundidad de los zombis**: AR Foundation solo ocluye materiales con un *shader de oclusión*
@@ -69,6 +95,6 @@ sala y se encoge hasta un 15 % si el suelo mide menos de 12 m². Mínimo 0,9 m.
   material de los zombis cuando se pruebe en las gafas.
 - **Sin probar en las gafas**: planos, cajas y malla de Meta, el permiso `com.oculus.permission.USE_SCENE` y el
   rendimiento solo se han verificado por compilación y en el editor con la sala falsa.
-- El zombi camina en línea recta hacia el jugador y atraviesa los muebles hasta A7 (NavMesh) y A8 (muebles).
+- El zombi rodea los muebles con la NavMesh (A7), pero todavía no se sube a ellos ni se esconde (A8).
 - Los zombis son figuras de primitivas animadas por código; se pueden cambiar por un modelo con animaciones
   manteniendo `Zombie` y los pivotes de `ZombieAnimator`.

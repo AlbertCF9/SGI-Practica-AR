@@ -50,9 +50,9 @@ namespace SGI.Player
         Vector3 m_PrevMid, m_Velocity, m_AimDir = Vector3.forward;
         bool m_HasPrev;
 
-        Transform m_Orb;
-        Renderer m_OrbRenderer;
-        LineRenderer m_Beam;
+        Transform m_Orb, m_OrbHalo;
+        Renderer m_OrbRenderer, m_OrbHaloRenderer;
+        LineRenderer m_Beam, m_BeamCore;
         AudioSource m_Hum;
         MaterialPropertyBlock m_Mpb;
         ComponentPool<ImpactFx> m_Impacts;
@@ -80,6 +80,28 @@ namespace SGI.Player
             m_OrbRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (orbMaterial) m_OrbRenderer.sharedMaterial = orbMaterial;
             orb.SetActive(false);
+
+            // Halo aditivo alrededor del orbe
+            var halo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            halo.name = "BeamOrbHalo";
+            Destroy(halo.GetComponent<Collider>());
+            halo.transform.SetParent(orb.transform, false);
+            halo.transform.localScale = Vector3.one * 1.9f;
+            m_OrbHalo = halo.transform;
+            m_OrbHaloRenderer = halo.GetComponent<Renderer>();
+            m_OrbHaloRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (beamMaterial) m_OrbHaloRenderer.sharedMaterial = beamMaterial;
+
+            var coreGo = new GameObject("BeamCore");
+            coreGo.transform.SetParent(transform, false);
+            m_BeamCore = coreGo.AddComponent<LineRenderer>();
+            m_BeamCore.positionCount = 2;
+            m_BeamCore.useWorldSpace = true;
+            m_BeamCore.numCapVertices = 6;
+            m_BeamCore.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (beamMaterial) m_BeamCore.sharedMaterial = beamMaterial;
+            m_BeamCore.startColor = m_BeamCore.endColor = new Color(1f, 1f, 1f, 0.9f);
+            m_BeamCore.enabled = false;
 
             var beamGo = new GameObject("BeamLine");
             beamGo.transform.SetParent(transform, false);
@@ -162,10 +184,14 @@ namespace SGI.Player
                 case State.Firing:
                     m_BeamTimer -= dt;
                     float k = Mathf.Clamp01(m_BeamTimer / beamDuration);
-                    m_Beam.widthMultiplier = m_BeamWidth * k;
+                    float jitter = 1f + Mathf.Sin(Time.time * 70f) * 0.08f;
+                    float ease = k * k * (3f - 2f * k); // se estrecha con suavidad
+                    m_Beam.widthMultiplier = m_BeamWidth * ease * jitter;
+                    m_BeamCore.widthMultiplier = m_BeamWidth * 0.32f * ease;
                     if (m_BeamTimer <= 0f)
                     {
                         m_Beam.enabled = false;
+                        m_BeamCore.enabled = false;
                         m_State = State.Idle;
                     }
                     break;
@@ -206,6 +232,8 @@ namespace SGI.Player
             m_Orb.localScale = Vector3.one * Mathf.Lerp(0.03f, 0.16f, m_Charge) * flicker;
             m_Mpb.SetColor(BaseColor, c * Mathf.Lerp(0.6f, 1.6f, m_Charge));
             m_OrbRenderer.SetPropertyBlock(m_Mpb);
+            m_Mpb.SetColor(BaseColor, new Color(c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, Mathf.Lerp(0.2f, 0.6f, m_Charge)));
+            m_OrbHaloRenderer.SetPropertyBlock(m_Mpb);
 
             m_Hum.transform.position = mid;
             m_Hum.volume = Mathf.Lerp(0.15f, 0.7f, m_Charge);
@@ -276,8 +304,12 @@ namespace SGI.Player
             m_Beam.SetPosition(1, endPoint);
             m_BeamWidth = radius * 2f;
             m_Beam.widthMultiplier = m_BeamWidth;
-            m_Beam.startColor = c;
-            m_Beam.endColor = new Color(c.r, c.g, c.b, 0.6f);
+            m_Beam.startColor = new Color(c.r, c.g, c.b, 0.85f);
+            m_Beam.endColor = new Color(c.r, c.g, c.b, 0.5f);
+            m_BeamCore.enabled = true;
+            m_BeamCore.SetPosition(0, origin);
+            m_BeamCore.SetPosition(1, endPoint);
+            m_BeamCore.widthMultiplier = m_BeamWidth * 0.32f;
             m_BeamTimer = beamDuration;
             m_State = State.Firing;
             m_Charge = 0f;

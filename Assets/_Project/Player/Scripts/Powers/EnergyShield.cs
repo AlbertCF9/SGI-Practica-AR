@@ -50,14 +50,15 @@ namespace SGI.Player
         void Awake()
         {
             m_Mpb = new MaterialPropertyBlock();
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "EnergyShield";
-            Destroy(go.GetComponent<Collider>());
+            // Arco curvo delante del jugador con una rejilla hexagonal de energía
+            var go = new GameObject("EnergyShield");
             go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = FxTextures.ShieldMesh();
             m_Visual = go.transform;
-            m_Renderer = go.GetComponent<Renderer>();
+            m_Renderer = go.AddComponent<MeshRenderer>();
             m_Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (shieldMaterial) m_Renderer.sharedMaterial = shieldMaterial;
+            m_Mpb.SetTexture("_BaseMap", FxTextures.Hex);
             int layer = Layers.Index(Layers.Power);
             if (layer >= 0) go.layer = layer;
             go.SetActive(false);
@@ -158,16 +159,17 @@ namespace SGI.Player
             m_Visual.gameObject.SetActive(show);
             if (!show) return;
 
-            // Media cúpula achatada a 0,55 m delante de la cara.
-            Vector3 fwd = head.forward;
-            m_Visual.position = head.position + fwd * 0.55f - Vector3.up * 0.15f;
-            m_Visual.rotation = Quaternion.LookRotation(fwd, Vector3.up);
-            float pulse = 1f + Mathf.Sin(Time.time * 10f) * 0.02f;
-            m_Visual.localScale = new Vector3(0.9f, 1.1f, 0.12f) * m_Appear * pulse;
+            // Arco centrado en la cabeza, a la altura del pecho, que se despliega de los lados al centro
+            Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 0.01f) fwd = head.forward;
+            m_Visual.position = head.position - Vector3.up * 0.3f;
+            m_Visual.rotation = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            float pulse = 1f + Mathf.Sin(Time.time * 10f) * 0.015f + m_HitFlash * 0.05f;
+            m_Visual.localScale = new Vector3(m_Appear, Mathf.Lerp(0.2f, 1f, m_Appear), 1f) * pulse;
 
             Color c = GameSettings.Instance.energyColor;
             float fade = IsActive && m_ActiveTime > maxDuration - 1f ? 0.5f + 0.5f * Mathf.Sin(Time.time * 25f) : 1f; // parpadea al final
-            float alpha = (0.22f + m_HitFlash * 0.5f) * m_Appear * fade;
+            float alpha = (0.22f + m_HitFlash * 0.78f) * m_Appear * fade; // tenue; brilla al recibir un golpe
             m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, alpha));
             m_Renderer.SetPropertyBlock(m_Mpb);
         }

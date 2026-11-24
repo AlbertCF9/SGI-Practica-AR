@@ -13,6 +13,7 @@
 | 2 | B7a Menú (+ B7b) | `UI/WristMenu.cs`, `UI/MenuButton.cs`, `UI/TextBinding.cs` |
 | 3 | B4 Escudo | `Powers/EnergyShield.cs` |
 | 3 | B5 Ataque definitivo | `Powers/UltimateAttack.cs` |
+| 3 | B8 Director de oleadas | `Game/WaveDirector.cs` |
 | — | Pruebas | `Testing/*`, `Editor/SmokeTestB.cs` |
 
 Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `GameEvents`, `PlayerRef`, `GameSettings`, `Layers`).
@@ -91,6 +92,15 @@ Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetec
 
 Las manchas se colocan lanzando rayos contra la sala real en la dirección del golpe y aparecen
 sincronizadas con las gotas visibles. Es más fiable y más barato en Quest 3 que las colisiones de partículas.
+
+## Director de oleadas (B8)
+
+- Menú › Modo › **Partida en marcha** la empieza o la para (al parar se eliminan los zombis).
+- **Modo libre**: `zombiesPerSecond` zombis por segundo hasta `maxZombies`, por los portales de A.
+- **Modo oleadas**: oleadas de `waveDuration` segundos con descanso de `waveBreak`, anunciadas con texto y bocina,
+  y con `GameEvents.WaveStarted`. Dificultad = `startDifficulty` + oleada − 1. Por cada nivel: +25 % de ritmo,
+  +8 % de velocidad, +15 % de vida y +1 zombi a la vez; cada 2 niveles, un portal más.
+- Mientras el jugador está caído no aparecen zombis nuevos. Cambiar el modo durante la partida la reinicia.
 
 ## Ataque definitivo
 

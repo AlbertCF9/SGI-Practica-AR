@@ -23,7 +23,7 @@ namespace SGI.World
         [SerializeField] float armsForward = -80f;      // brazos estirados hacia delante (zombi clásico)
 
         Zombie m_Zombie;
-        float m_Phase, m_AttackKick;
+        float m_Phase, m_AttackKick, m_HitKick;
         bool m_Disintegrate;
 
         void Awake() => m_Zombie = GetComponent<Zombie>();
@@ -37,6 +37,9 @@ namespace SGI.World
         }
 
         public void TriggerAttack() => m_AttackKick = 1f;
+
+        /// <summary>Reacción a un golpe: el tronco y la cabeza se van hacia atrás un instante.</summary>
+        public void TriggerHit() => m_HitKick = 1f;
 
         void ResetPose()
         {
@@ -55,11 +58,13 @@ namespace SGI.World
             if (m_Zombie == null || rig == null) return;
             float dt = Time.deltaTime;
             m_AttackKick = Mathf.MoveTowards(m_AttackKick, 0f, dt * 3f);
+            m_HitKick = Mathf.MoveTowards(m_HitKick, 0f, dt * 5f);
 
             switch (m_Zombie.Current)
             {
                 case Zombie.State.Rising: PoseRising(m_Zombie.RiseProgress); break;
-                case Zombie.State.Walking: PoseWalking(dt); break;
+                case Zombie.State.Walking:
+                case Zombie.State.Emerging: PoseWalking(dt); break;
                 case Zombie.State.Attacking: PoseAttacking(dt); break;
                 case Zombie.State.Dying: PoseDying(m_Zombie.DeathProgress); break;
             }
@@ -95,8 +100,8 @@ namespace SGI.World
             Set(legR, -s * legSwing, 0f);
             Set(armL, armsForward + Mathf.Sin(m_Phase * 0.5f) * 8f, 6f);
             Set(armR, armsForward - Mathf.Sin(m_Phase * 0.5f) * 8f, -6f);
-            Set(torso, 8f + m_AttackKick * 10f, s * 4f);
-            Set(head, 4f, Mathf.Sin(m_Phase * 0.5f) * 10f);
+            Set(torso, 8f + m_AttackKick * 10f - m_HitKick * 22f, s * 4f);
+            Set(head, 4f - m_HitKick * 25f, Mathf.Sin(m_Phase * 0.5f) * 10f);
         }
 
         void PoseAttacking(float dt)
@@ -111,8 +116,8 @@ namespace SGI.World
             Set(legR, -6f, 0f);
             Set(armL, armsForward + swing - m_AttackKick * 25f, 8f);
             Set(armR, armsForward - swing - m_AttackKick * 25f, -8f);
-            Set(torso, 14f + m_AttackKick * 22f, 0f);
-            Set(head, 10f, Mathf.Sin(m_Phase * 0.7f) * 8f);
+            Set(torso, 14f + m_AttackKick * 22f - m_HitKick * 22f, 0f);
+            Set(head, 10f - m_HitKick * 25f, Mathf.Sin(m_Phase * 0.7f) * 8f);
         }
 
         void PoseDying(float t)

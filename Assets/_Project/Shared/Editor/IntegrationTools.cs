@@ -74,6 +74,23 @@ namespace SGI.EditorTools
             EditorApplication.Exit(ok ? 0 : 1);
         }
 
+        /// <summary>Línea de comandos: regenera la parte de B y después Sandbox_A (que usa los prefabs de B).</summary>
+        public static void RebuildAllBatch()
+        {
+            try
+            {
+                ProjectSetup.Run(); // capas, OpenXR, Android y gráficos de Quest
+                SandboxBBuilder.Build();
+                SandboxABuilder.Build();
+                EditorApplication.Exit(0);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                EditorApplication.Exit(1);
+            }
+        }
+
         /// <summary>Línea de comandos: materiales de los zombis + regenerar la parte de B.</summary>
         public static void RunBatch()
         {

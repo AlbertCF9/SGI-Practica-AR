@@ -47,9 +47,32 @@ namespace SGI.Player
         public static AudioClip Ash => s_Ash ??= Make("Ash", 0.8f, (t, d) =>
             (Random.value * 2f - 1f) * Env(t, d, 0.05f) * 0.35f);
 
+        static AudioClip s_Growl, s_PortalOpen, s_Horn;
+
+        /// <summary>Gruñido grave con vibrato (aviso de portal).</summary>
+        public static AudioClip Growl => s_Growl ??= Make("Growl", 1.4f, (t, d) =>
+        {
+            float f = 70f + 18f * Mathf.Sin(2 * Mathf.PI * 5f * t);
+            float tone = Mathf.Sin(2 * Mathf.PI * f * t) + 0.5f * Mathf.Sin(2 * Mathf.PI * f * 2.02f * t);
+            float rasp = (Random.value * 2f - 1f) * (0.5f + 0.5f * Mathf.Sin(2 * Mathf.PI * 9f * t));
+            return (tone * 0.45f + rasp * 0.25f) * Env(t, d, 0.15f);
+        });
+
+        /// <summary>Remolino que se abre (portal).</summary>
+        public static AudioClip PortalOpen => s_PortalOpen ??= Make("PortalOpen", 0.9f, (t, d) =>
+            ((Random.value * 2f - 1f) * 0.4f + Mathf.Sin(2 * Mathf.PI * Mathf.Lerp(90f, 420f, t / d) * t) * 0.4f) * Env(t, d, 0.2f));
+
+        /// <summary>Bocina de inicio de oleada (dos notas).</summary>
+        public static AudioClip Horn => s_Horn ??= Make("Horn", 1.1f, (t, d) =>
+        {
+            float f = t < 0.45f ? 196f : 262f;
+            float saw = 2f * (t * f - Mathf.Floor(t * f + 0.5f));
+            return saw * 0.35f * Env(t, d, 0.03f);
+        });
+
         public static void Play(AudioClip clip, Vector3 position, float volume = 1f)
         {
-            if (clip != null) AudioSource.PlayClipAtPoint(clip, position, volume);
+            SfxPool.Play(clip, position, volume);
         }
 
         static float Env(float t, float d, float attack) =>

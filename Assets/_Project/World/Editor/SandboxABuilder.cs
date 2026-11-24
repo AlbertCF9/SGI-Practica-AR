@@ -64,16 +64,24 @@ namespace SGI.EditorTools
             // Zombis con SGI/OccludableLit: se ocultan también con la profundidad del sensor (manos, personas).
             var skin = Occludable(MatDir + "/M_ZombieSkin.mat", new Color(0.45f, 0.62f, 0.38f));
             var cloth = Occludable(MatDir + "/M_ZombieCloth.mat", new Color(0.28f, 0.22f, 0.2f));
+            var eyes = Occludable(MatDir + "/M_ZombieEyes.mat", Color.black);
+            eyes.SetColor("_EmissionColor", new Color(1.6f, 0.15f, 0.05f));
+            eyes.SetColor("_RimColor", Color.black);
             var roomSolid = Lit(MatDir + "/M_EditorRoom.mat", new Color(0.35f, 0.35f, 0.38f));
             var roomFurniture = Lit(MatDir + "/M_EditorRoomFurniture.mat", new Color(0.55f, 0.42f, 0.3f));
+            // Semana 2 · portales (A4): remolino aditivo y grieta
+            var portalSwirl = Unlit(MatDir + "/M_PortalSwirl.mat", Color.white, true);
+            portalSwirl.SetFloat("_Blend", 2f); // aditivo
+            BaseShaderGUI.SetMaterialKeywords(portalSwirl);
+            var portalCrack = Unlit(MatDir + "/M_PortalCrack.mat", new Color(1f, 0.12f, 0.05f, 1f), true);
 
             // ------------------------------------------------------------ prefabs
-            var zombiePrefab = BuildZombiePrefab(skin, cloth);
+            var zombiePrefab = BuildZombiePrefab(skin, cloth, eyes);
             var planePrefab = BuildPlanePrefab(debugSurface);
             var boxPrefab = BuildBoxPrefab(debugSurface);
             var meshPrefab = BuildMeshPrefab(occluder);
             var rigPrefab = BuildWorldRigPrefab(planePrefab, boxPrefab, occluder, debugMesh);
-            var systemsPrefab = BuildWorldSystemsPrefab(zombiePrefab, debugSurface);
+            var systemsPrefab = BuildWorldSystemsPrefab(zombiePrefab, debugSurface, portalSwirl, portalCrack);
 
             // ------------------------------------------------------------ escena
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -149,7 +157,7 @@ namespace SGI.EditorTools
 
         // ================================================================ prefabs de A
 
-        static Zombie BuildZombiePrefab(Material skin, Material cloth)
+        static Zombie BuildZombiePrefab(Material skin, Material cloth, Material eyes)
         {
             var root = new GameObject("P_Zombie");
             var rb = root.AddComponent<Rigidbody>();
@@ -179,6 +187,9 @@ namespace SGI.EditorTools
             // Cabeza y brazos cuelgan del tronco
             var head = Pivot("Head", torso, new Vector3(0f, 0.58f, 0f));
             var headMesh = Part(PrimitiveType.Sphere, "Mesh", head, new Vector3(0f, 0.12f, 0f), new Vector3(0.26f, 0.28f, 0.26f), skin);
+            // Ojos rojos brillantes (se ven bien sobre el passthrough y dan expresión)
+            Part(PrimitiveType.Sphere, "EyeL", head, new Vector3(-0.055f, 0.15f, 0.118f), new Vector3(0.05f, 0.035f, 0.03f), eyes);
+            Part(PrimitiveType.Sphere, "EyeR", head, new Vector3(0.055f, 0.15f, 0.118f), new Vector3(0.05f, 0.035f, 0.03f), eyes);
             var armL = Pivot("ArmL", torso, new Vector3(-0.25f, 0.5f, 0f));
             var armR = Pivot("ArmR", torso, new Vector3(0.25f, 0.5f, 0f));
             var armLMesh = Part(PrimitiveType.Capsule, "Mesh", armL, new Vector3(0f, -0.28f, 0f), new Vector3(0.1f, 0.3f, 0.1f), skin);
@@ -291,13 +302,18 @@ namespace SGI.EditorTools
             return SavePrefab(root, "P_WorldRig");
         }
 
-        static GameObject BuildWorldSystemsPrefab(Zombie zombiePrefab, Material debugSurface)
+        static GameObject BuildWorldSystemsPrefab(Zombie zombiePrefab, Material debugSurface, Material portalSwirl, Material portalCrack)
         {
             var root = new GameObject("P_WorldSystems");
             var dbg = root.AddComponent<SceneDebug>();
             Set(dbg, "surfaceMaterial", debugSurface);
             var spawner = root.AddComponent<ZombieSpawner>();
             Set(spawner, "zombiePrefab", zombiePrefab);
+            // Semana 2: rutas por la sala (A7) y portales con avisos (A3-A5)
+            root.AddComponent<RoomNavMesh>();
+            var portals = root.AddComponent<PortalManager>();
+            Set(portals, "swirlMaterial", portalSwirl);
+            Set(portals, "crackMaterial", portalCrack);
             root.AddComponent<WorldDebugKeys>();
             return SavePrefab(root, "P_WorldSystems");
         }
@@ -511,8 +527,9 @@ namespace SGI.EditorTools
 
         static void AddSceneToBuild(string path)
         {
+            // Sandbox_A es la escena integrada (A+B): siempre la primera, que es la que abre la build de las gafas.
             var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
-            scenes.Add(new EditorBuildSettingsScene(path, true));
+            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
             EditorBuildSettings.scenes = scenes.ToArray();
         }
     }

@@ -40,6 +40,22 @@ namespace SGI.World
             return Instance != null ? Instance.SpawnInternal(position) : null;
         }
 
+        /// <summary>
+        /// A4 · Hace aparecer un zombi que sale de un portal o de la puerta (ver Zombie.ActivateEmerging).
+        /// Devuelve null si se ha llegado al máximo (maxAlive &lt;= 0: GameSettings.maxZombies).
+        /// </summary>
+        public static Zombie SpawnEmerging(Vector3 inside, Vector3 outDir, Vector4 clipPlane, float distance, int maxAlive = 0)
+        {
+            if (Instance == null) return null;
+            int max = maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies;
+            if (Instance.ActiveCount >= max) return null;
+            var z = Instance.m_Free.Count > 0 ? Instance.m_Free.Pop() : Instance.Create(true);
+            if (z == null) return null;
+            z.ActivateEmerging(inside, outDir, clipPlane, distance);
+            GameEvents.RaiseZombieSpawned(z.gameObject);
+            return z;
+        }
+
         /// <summary>Elimina todos los zombis (al reiniciar o al cerrar los portales).</summary>
         public static void KillAll()
         {

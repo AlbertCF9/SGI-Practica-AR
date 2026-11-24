@@ -19,6 +19,7 @@ GameObject:
   - component: {fileID: 7937926043418512125}
   - component: {fileID: 2240579156540953035}
   - component: {fileID: 2981613928521798593}
+  - component: {fileID: 6406739961725663661}
   - component: {fileID: 4951360998745591564}
   m_Layer: 0
   m_Name: P_PlayerSystems
@@ -231,6 +232,24 @@ MonoBehaviour:
   health: {fileID: 0}
   distance: 1.2
   followSpeed: 4
+--- !u!114 &6406739961725663661
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0498b1b3eac6b6643bb99484aba3a830, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.WaveDirector
+  rateStep: 0.25
+  speedStep: 0.08
+  healthStep: 0.15
+  maxZombiesStep: 1
+  levelsPerPortal: 2
+  announceSeconds: 2.5
 --- !u!114 &4951360998745591564
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -80,6 +80,9 @@ namespace SGI.Player
         void DefinePages()
         {
             var modo = new Page { name = "Modo" };
+            modo.rows.Add(new ToggleRow { label = "Partida en marcha",
+                get = () => WaveDirector.Instance != null && WaveDirector.Instance.Running,
+                set = v => { if (WaveDirector.Instance != null) WaveDirector.Instance.SetRunning(v); } });
             modo.rows.Add(new CycleRow { label = "Modo de juego", options = new[] { "Libre", "Oleadas" },
                 get = () => (int)S.mode, set = v => { S.mode = (GameMode)v; Changed(); } });
             modo.rows.Add(new StepRow { label = "Duración oleada", min = 30, max = 180, step = 15,
@@ -139,6 +142,9 @@ namespace SGI.Player
                 get = () => S.showSceneDebug, set = v => { S.showSceneDebug = v; Changed(); } });
             debug.rows.Add(new CycleRow { label = "Oclusión", options = new[] { "Sin oclusión", "Profundidad", "Malla", "Híbrida" },
                 get = () => (int)S.occlusionMode, set = v => { S.occlusionMode = (OcclusionMode)v; Changed(); } });
+            debug.rows.Add(new ToggleRow { label = "Colocar portales (pellizco)",
+                get = () => PortalManager.PlacementMode, set = v => PortalManager.PlacementMode = v });
+            debug.rows.Add(new ActionRow { label = "Portales a mano", button = "Quitar", action = PortalManager.ClearManual });
             debug.rows.Add(new ToggleRow { label = "Pausa",
                 get = () => m_Paused, set = SetPaused });
             debug.rows.Add(new ActionRow { label = "Partida", button = "Reiniciar", action = Restart });
@@ -201,10 +207,13 @@ namespace SGI.Player
         void Restart()
         {
             SetPaused(false);
+            bool wasRunning = WaveDirector.Instance != null && WaveDirector.Instance.Running;
+            if (wasRunning) WaveDirector.Instance.StopGame();
             ZombieSpawner.KillAll();
             if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
             var ph = PlayerHealth.Instance;
             if (ph != null) ph.Respawn();
+            if (wasRunning) WaveDirector.Instance.StartGame();
         }
 
         // ================================================================ construcción

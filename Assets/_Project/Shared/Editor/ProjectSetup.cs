@@ -63,6 +63,7 @@ namespace SGI.EditorTools
             SetupOpenXR(BuildTargetGroup.Android, AndroidFeatures, log);
             SetupOpenXR(BuildTargetGroup.Standalone, StandaloneFeatures, log);
             SetupAndroid(log);
+            SetupRendering(log);
             EnsureGameSettings(log);
             AssetDatabase.SaveAssets();
             Debug.Log("[SGI] Configurar proyecto:\n" + log);
@@ -124,6 +125,33 @@ namespace SGI.EditorTools
             if (PlayerSettings.Android.minSdkVersion < AndroidSdkVersions.AndroidApiLevel32)
                 PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
             log.AppendLine("Android: IL2CPP, ARM64, API mínima 32.");
+        }
+
+        /// <summary>
+        /// Gráficos recomendados para Quest 3 (y para Link): MSAA 4x (bordes sin dientes de sierra, casi gratis
+        /// en la GPU de Quest), resolución al 100 %, sin HDR (no hay bloom: solo gastaría ancho de banda) y sin
+        /// sombras (ningún objeto del juego las proyecta).
+        /// </summary>
+        public static void SetupRendering(System.Text.StringBuilder log)
+        {
+            foreach (var path in new[] { "Assets/Settings/Mobile_RPAsset.asset", "Assets/Settings/PC_RPAsset.asset" })
+            {
+                var asset = AssetDatabase.LoadMainAssetAtPath(path);
+                if (asset == null) { log.AppendLine("⚠ No existe " + path); continue; }
+                var so = new SerializedObject(asset);
+                void SetInt(string prop, int v) { var p = so.FindProperty(prop); if (p != null) p.intValue = v; }
+                void SetBool(string prop, bool v) { var p = so.FindProperty(prop); if (p != null) p.boolValue = v; }
+                void SetFloat(string prop, float v) { var p = so.FindProperty(prop); if (p != null) p.floatValue = v; }
+                SetBool("m_SupportsHDR", false);
+                SetInt("m_MSAA", 4);
+                SetFloat("m_RenderScale", 1f);
+                SetBool("m_MainLightShadowsSupported", false);
+                SetBool("m_AdditionalLightShadowsSupported", false);
+                SetBool("m_SoftShadowsSupported", false);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(asset);
+                log.AppendLine($"URP {System.IO.Path.GetFileNameWithoutExtension(path)}: MSAA 4x, escala 1, sin HDR ni sombras.");
+            }
         }
 
         static void EnsureGameSettings(System.Text.StringBuilder log)
