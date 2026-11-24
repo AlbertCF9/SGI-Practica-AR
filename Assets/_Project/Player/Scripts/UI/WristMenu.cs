@@ -127,6 +127,10 @@ namespace SGI.Player
                 get = () => S.gestureSensitivity, set = v => { S.gestureSensitivity = v; Changed(); }, format = v => $"{v * 100:0} %" });
             poderes.rows.Add(new ToggleRow { label = "Disparo automático",
                 get = () => S.quickShotAutoFire, set = v => { S.quickShotAutoFire = v; Changed(); } });
+            poderes.rows.Add(new CycleRow { label = "Carga del definitivo", options = new[] { "Tiempo", "Eliminaciones", "Mixta" },
+                get = () => (int)S.ultimateChargeMode, set = v => { S.ultimateChargeMode = (UltimateChargeMode)v; Changed(); } });
+            poderes.rows.Add(new ActionRow { label = "Ataque definitivo", button = "Cargar al 100 %",
+                action = () => { var u = FindFirstObjectByType<UltimateAttack>(); if (u != null) u.FillCharge(); } });
 
             var debug = new Page { name = "Depurar" };
             debug.rows.Add(new ToggleRow { label = "Ver manos",

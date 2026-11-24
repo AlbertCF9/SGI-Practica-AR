@@ -46,6 +46,11 @@ namespace SGI.Shared
         public static event Action<int> WaveStarted;
         /// <summary>Un poder ha chocado con una superficie (no con un enemigo).</summary>
         public static event Action<PowerImpact> PowerImpacted;
+        /// <summary>
+        /// Estalla el ataque definitivo (centro, radio en metros). A cierra los portales unos segundos
+        /// (PortalManager.CloseAll) al recibirlo.
+        /// </summary>
+        public static event Action<Vector3, float> UltimateTriggered;
 
         public static void RaisePortalOpening(Vector3 position) => PortalOpening?.Invoke(position);
         public static void RaiseZombieSpawned(GameObject zombie) => ZombieSpawned?.Invoke(zombie);
@@ -55,6 +60,7 @@ namespace SGI.Shared
         public static void RaisePlayerRespawned() => PlayerRespawned?.Invoke();
         public static void RaiseWaveStarted(int wave) => WaveStarted?.Invoke(wave);
         public static void RaisePowerImpacted(PowerImpact impact) => PowerImpacted?.Invoke(impact);
+        public static void RaiseUltimateTriggered(Vector3 center, float radius) => UltimateTriggered?.Invoke(center, radius);
     }
 
     /// <summary>

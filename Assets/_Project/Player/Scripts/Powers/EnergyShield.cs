@@ -1,0 +1,175 @@
+using SGI.Shared;
+using UnityEngine;
+
+namespace SGI.Player
+{
+    /// <summary>
+    /// B4 · Escudo de energía.
+    /// Gesto: cruzar los brazos delante del pecho con las palmas hacia fuera (la mano izquierda queda
+    /// a la derecha de la derecha). Mientras se mantiene, aparece una barrera curva delante del jugador
+    /// que bloquea los ataques que vienen de delante. Dura unos segundos y luego necesita recargarse.
+    /// Se engancha a PlayerHealth.DamageFilter (no hace falta tocar a los zombis).
+    /// </summary>
+    public class EnergyShield : MonoBehaviour
+    {
+        [SerializeField] GestureDetector detector;
+        [SerializeField] Material shieldMaterial;
+
+        [Header("Gesto")]
+        [Tooltip("Distancia máxima entre las palmas (m).")]
+        [SerializeField] float maxHandsDistance = 0.4f;
+        [Tooltip("Las manos deben estar al menos a esta distancia delante de la cabeza (m).")]
+        [SerializeField] float minForward = 0.12f;
+        [SerializeField] float palmsOutDot = 0.0f;
+        [SerializeField] float confirmTime = 0.15f;
+
+        [Header("Duración")]
+        [SerializeField] float maxDuration = 4f;
+        [SerializeField] float cooldown = 5f;
+        [Tooltip("Fracción del daño que se bloquea si el golpe viene de delante.")]
+        [SerializeField, Range(0f, 1f)] float blockFraction = 1f;
+        [Tooltip("Ángulo del cono que protege (grados desde la vista).")]
+        [SerializeField] float coverAngle = 75f;
+
+        static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
+
+        PlayerHealth m_Health;
+        Transform m_Visual;
+        Renderer m_Renderer;
+        MaterialPropertyBlock m_Mpb;
+        float m_PoseTime, m_ActiveTime, m_Cooldown, m_HitFlash, m_Appear;
+
+        public bool IsActive { get; private set; }
+        /// <summary>0..1: tiempo de escudo que queda (1 = lleno) o recarga.</summary>
+        public float Energy => IsActive ? 1f - m_ActiveTime / maxDuration : (m_Cooldown > 0f ? 1f - m_Cooldown / cooldown : 1f);
+        public bool Ready => !IsActive && m_Cooldown <= 0f;
+        public int BlockedHits { get; private set; }
+
+        void Reset() => detector = GetComponent<GestureDetector>();
+
+        void Awake()
+        {
+            m_Mpb = new MaterialPropertyBlock();
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "EnergyShield";
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(transform, false);
+            m_Visual = go.transform;
+            m_Renderer = go.GetComponent<Renderer>();
+            m_Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (shieldMaterial) m_Renderer.sharedMaterial = shieldMaterial;
+            int layer = Layers.Index(Layers.Power);
+            if (layer >= 0) go.layer = layer;
+            go.SetActive(false);
+        }
+
+        void OnEnable() => Hook();
+
+        void OnDisable()
+        {
+            if (m_Health != null && m_Health.DamageFilter == Filter) m_Health.DamageFilter = null;
+        }
+
+        void Hook()
+        {
+            if (m_Health == null) m_Health = PlayerHealth.Instance;
+            if (m_Health != null && m_Health.DamageFilter == null) m_Health.DamageFilter = Filter;
+        }
+
+        DamageInfo Filter(DamageInfo info)
+        {
+            if (!IsActive || PlayerRef.Head == null) return info;
+            // ¿El golpe viene de delante? (dirección del golpe apunta hacia el jugador)
+            Vector3 fromAttacker = -info.direction;
+            Vector3 fwd = Vector3.ProjectOnPlane(PlayerRef.Head.forward, Vector3.up).normalized;
+            Vector3 flat = Vector3.ProjectOnPlane(fromAttacker, Vector3.up).normalized;
+            if (flat.sqrMagnitude > 0.01f && Vector3.Angle(fwd, flat) > coverAngle) return info;
+
+            info.amount *= 1f - blockFraction;
+            BlockedHits++;
+            m_HitFlash = 1f;
+            ProceduralSfx.Play(ProceduralSfx.Impact, m_Visual.position, 0.8f);
+            return info;
+        }
+
+        void Update()
+        {
+            if (detector == null) detector = GestureDetector.Instance;
+            if (m_Health == null || m_Health.DamageFilter == null) Hook();
+            var cam = Camera.main;
+            if (detector == null || cam == null) return;
+            float dt = Time.deltaTime;
+
+            bool pose = IsShieldPose(detector.GetState(HandSide.Left), detector.GetState(HandSide.Right), cam.transform);
+            m_PoseTime = pose ? m_PoseTime + dt : 0f;
+            if (m_Cooldown > 0f) m_Cooldown -= dt;
+
+            if (!IsActive)
+            {
+                if (m_PoseTime >= confirmTime && m_Cooldown <= 0f) Activate();
+            }
+            else
+            {
+                m_ActiveTime += dt;
+                if (!pose || m_ActiveTime >= maxDuration) Deactivate();
+            }
+
+            UpdateVisual(cam.transform, dt);
+        }
+
+        bool IsShieldPose(HandState L, HandState R, Transform head)
+        {
+            if (L == null || R == null || !L.isTracked || !R.isTracked) return false;
+            if (detector.GetPose(HandSide.Left) == HandPose.Fist || detector.GetPose(HandSide.Right) == HandPose.Fist) return false;
+
+            Vector3 l = head.InverseTransformPoint(L.palmPosition);
+            Vector3 r = head.InverseTransformPoint(R.palmPosition);
+            bool crossed = l.x > r.x;                                   // brazos cruzados
+            bool inFront = l.z > minForward && r.z > minForward;
+            bool close = Vector3.Distance(L.palmPosition, R.palmPosition) < maxHandsDistance;
+            float sens = GameSettings.Instance.gestureSensitivity;
+            float dotMin = palmsOutDot - sens * 0.3f;
+            bool palmsOut = Vector3.Dot(L.palmNormal, head.forward) > dotMin && Vector3.Dot(R.palmNormal, head.forward) > dotMin;
+            return crossed && inFront && close && palmsOut;
+        }
+
+        void Activate()
+        {
+            IsActive = true;
+            m_ActiveTime = 0f;
+            m_Appear = 0f;
+            m_Visual.gameObject.SetActive(true);
+            ProceduralSfx.Play(ProceduralSfx.Respawn, m_Visual.position, 0.5f);
+        }
+
+        void Deactivate()
+        {
+            IsActive = false;
+            // La recarga es proporcional a lo que se ha usado (mínimo 1 s).
+            m_Cooldown = Mathf.Max(1f, cooldown * Mathf.Clamp01(m_ActiveTime / maxDuration));
+            m_PoseTime = 0f;
+        }
+
+        void UpdateVisual(Transform head, float dt)
+        {
+            m_Appear = Mathf.MoveTowards(m_Appear, IsActive ? 1f : 0f, dt * 6f);
+            m_HitFlash = Mathf.MoveTowards(m_HitFlash, 0f, dt * 4f);
+            bool show = m_Appear > 0.01f;
+            m_Visual.gameObject.SetActive(show);
+            if (!show) return;
+
+            // Media cúpula achatada a 0,55 m delante de la cara.
+            Vector3 fwd = head.forward;
+            m_Visual.position = head.position + fwd * 0.55f - Vector3.up * 0.15f;
+            m_Visual.rotation = Quaternion.LookRotation(fwd, Vector3.up);
+            float pulse = 1f + Mathf.Sin(Time.time * 10f) * 0.02f;
+            m_Visual.localScale = new Vector3(0.9f, 1.1f, 0.12f) * m_Appear * pulse;
+
+            Color c = GameSettings.Instance.energyColor;
+            float fade = IsActive && m_ActiveTime > maxDuration - 1f ? 0.5f + 0.5f * Mathf.Sin(Time.time * 25f) : 1f; // parpadea al final
+            float alpha = (0.22f + m_HitFlash * 0.5f) * m_Appear * fade;
+            m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, alpha));
+            m_Renderer.SetPropertyBlock(m_Mpb);
+        }
+    }
+}

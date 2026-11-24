@@ -184,6 +184,9 @@ namespace SGI.Player
             float maxDist = handsMaxDistance * (1f + sens * 0.5f);
             if (Vector3.Distance(L.palmPosition, R.palmPosition) > maxDist) return false;
 
+            // Con los brazos cruzados es el escudo (EnergyShield), no el rayo.
+            if (head.InverseTransformPoint(L.palmPosition).x > head.InverseTransformPoint(R.palmPosition).x + 0.01f) return false;
+
             Vector3 n = L.palmNormal + R.palmNormal;
             if (n.sqrMagnitude < 0.04f) n = head.forward; // palmas enfrentadas: usar la vista
             n.Normalize();

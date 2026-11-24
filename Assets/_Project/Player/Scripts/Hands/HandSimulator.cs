@@ -14,6 +14,8 @@ namespace SGI.Player
     ///                  Espacio: bajar el pulgar (disparar) · U: palma hacia arriba (on/off)
     ///   Mano izquierda: Q (mantener): palma hacia la cara · E: abierta / relajada
     ///   Las dos manos: C (mantener): cargar el rayo · soltar C: empujar y disparar
+    ///                  G (mantener): brazos cruzados (escudo)
+    ///   Ataque definitivo: 2 (puño) + U (palma arriba) para acumular, y 3 (abrir) para explotar
     /// </summary>
     [DefaultExecutionOrder(-90)]
     public class HandSimulator : MonoBehaviour
@@ -63,9 +65,15 @@ namespace SGI.Player
             bool thumbDown = kb != null && kb.spaceKey.isPressed;
             bool leftToFace = kb != null && kb.qKey.isPressed;
             bool charging = kb != null && kb.cKey.isPressed;
+            bool shield = kb != null && kb.gKey.isPressed;
 
             var t = cam.transform;
-            if (charging || m_PushTimer > 0f)
+            if (shield)
+            {
+                FillCrossed(tracker.Left, t, -1f);
+                FillCrossed(tracker.Right, t, 1f);
+            }
+            else if (charging || m_PushTimer > 0f)
             {
                 // Rayo cargado: manos juntas con las palmas hacia delante; al soltar C, empujón hacia delante.
                 if (m_WasCharging && !charging) m_PushTimer = PushDuration;
@@ -89,6 +97,24 @@ namespace SGI.Player
         const float PushDuration = 0.2f;
         float m_PushTimer;
         bool m_WasCharging;
+
+        /// <summary>Brazos cruzados: cada mano al lado contrario, palmas hacia fuera.</summary>
+        void FillCrossed(HandState s, Transform cam, float sideSign)
+        {
+            s.isTracked = true;
+            s.hasJoints = false;
+            s.palmPosition = cam.TransformPoint(new Vector3(-0.07f * sideSign, -0.22f, 0.3f));
+            s.wristPosition = s.palmPosition - cam.up * 0.07f;
+            s.palmNormal = cam.forward;
+            s.palmRotation = Quaternion.LookRotation(cam.up, -s.palmNormal);
+            s.indexDirection = cam.up;
+            s.indexKnuckle = s.palmPosition + cam.up * 0.05f;
+            s.indexTip = s.palmPosition + cam.up * 0.12f;
+            s.thumbTip = s.palmPosition + cam.right * sideSign * 0.05f;
+            s.pinchDistance = 0.09f;
+            s.thumbToIndexDistance = 0.08f;
+            Set(s, 1f, 1f, 1f, 1f, 1f);
+        }
 
         void FillCharge(HandState s, Transform cam, float sideSign, float push)
         {

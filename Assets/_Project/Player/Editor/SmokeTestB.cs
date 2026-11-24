@@ -66,7 +66,7 @@ namespace SGI.EditorTools
             if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Key, false))
             {
                 s_Errors.Clear(); s_Results.Clear();
-                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Kills = 0; s_Failed = false; s_Target = null;
+                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Kills = 0; s_Failed = false; s_Target = null; s_UltKills = -1;
                 s_StepStart = EditorApplication.timeSinceStartup;
                 Application.logMessageReceived += OnLog;
                 EditorApplication.update += Tick;
@@ -201,10 +201,88 @@ namespace SGI.EditorTools
                     if (Elapsed > 1.5)
                     {
                         Check("Limpiar sala borra las manchas", DecalManager.Instance.ActiveCount == 0);
+                        Next();
+                    }
+                    break;
+
+                case 10: // escudo: brazos cruzados
+                {
+                    Crossed(tracker.Left, head, -1f);
+                    Crossed(tracker.Right, head, 1f);
+                    var shield = Object.FindFirstObjectByType<EnergyShield>();
+                    if (Elapsed > 0.6)
+                    {
+                        Check("Brazos cruzados activan el escudo", shield.IsActive);
+                        Check("Brazos cruzados no cargan el rayo", !Object.FindFirstObjectByType<ChargedBeam>().IsCharging);
+                        var ph = PlayerHealth.Instance;
+                        float before = ph.Health;
+                        // Golpe de un zombi que está delante: la dirección del golpe apunta hacia el jugador
+                        ph.TakeDamage(new DamageInfo(20, head.position, -Flat(head.forward), DamageSource.Zombie));
+                        Check("El escudo bloquea un golpe de delante", Mathf.Approximately(ph.Health, before));
+                        Next();
+                    }
+                    break;
+                }
+
+                case 11: // soltar
+                    Relaxed(tracker.Left, head);
+                    Relaxed(tracker.Right, head);
+                    if (Elapsed > 0.4)
+                    {
+                        Check("Al soltar los brazos el escudo se apaga", !Object.FindFirstObjectByType<EnergyShield>().IsActive);
+                        var u = Object.FindFirstObjectByType<UltimateAttack>();
+                        u.Exploded += (_, __, k) => s_UltKills = k;
+                        u.FillCharge();
+                        s_DecalsBefore = DecalManager.Instance.ActiveCount;
+                        Next();
+                    }
+                    break;
+
+                case 12: // ataque definitivo: puño con la palma al cielo
+                    Relaxed(tracker.Left, head);
+                    FistUp(tracker.Right, head);
+                    if (Elapsed > 1.2)
+                    {
+                        Check("Puño con la palma arriba acumula el ataque definitivo", Object.FindFirstObjectByType<UltimateAttack>().IsGathering);
+                        Next();
+                    }
+                    break;
+
+                case 13: // abrir la mano
+                    OpenUp(tracker.Right, head);
+                    if (Elapsed > 0.5)
+                    {
+                        var u = Object.FindFirstObjectByType<UltimateAttack>();
+                        Check($"Abrir la mano: explosión que elimina dianas ({s_UltKills})", s_UltKills >= 1);
+                        Check("La barra se vacía tras la explosión", u.Charge < 0.05f);
+                        int n = DecalManager.Instance.ActiveCount;
+                        Check($"La explosión deja quemaduras alrededor ({n - s_DecalsBefore})", n > s_DecalsBefore);
                         Finish();
                     }
                     break;
             }
+        }
+
+        static int s_UltKills = -1, s_DecalsBefore;
+
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v.normalized; }
+
+        static void Crossed(HandState s, Transform head, float side)
+        {
+            Base(s, head.TransformPoint(-0.07f * side, -0.22f, 0.3f), head.forward, head.up);
+            Ext(s, 1f, 1f, 1f, 1f, 1f);
+        }
+
+        static void FistUp(HandState s, Transform head)
+        {
+            Base(s, head.TransformPoint(0.15f, -0.25f, 0.35f), Vector3.up, head.forward);
+            Ext(s, 0.2f, 0f, 0f, 0f, 0f);
+        }
+
+        static void OpenUp(HandState s, Transform head)
+        {
+            Base(s, head.TransformPoint(0.15f, -0.25f, 0.35f), Vector3.up, head.forward);
+            Ext(s, 1f, 1f, 1f, 1f, 1f);
         }
 
         static void OnZombieKilled(Vector3 p, Vector3 d) => s_Kills++;

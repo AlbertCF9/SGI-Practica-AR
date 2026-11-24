@@ -10,7 +10,9 @@
 | 2 | B12 Manchas | `Effects/DecalManager.cs`, `Effects/DecalTextures.cs` |
 | 2 | B13 GORE | `Effects/GoreSystem.cs` |
 | 2 | B3 Rayo cargado | `Powers/ChargedBeam.cs` |
-| 2 | B7a Menú (+ parte de B7b) | `UI/WristMenu.cs`, `UI/MenuButton.cs`, `UI/TextBinding.cs` |
+| 2 | B7a Menú (+ B7b) | `UI/WristMenu.cs`, `UI/MenuButton.cs`, `UI/TextBinding.cs` |
+| 3 | B4 Escudo | `Powers/EnergyShield.cs` |
+| 3 | B5 Ataque definitivo | `Powers/UltimateAttack.cs` |
 | — | Pruebas | `Testing/*`, `Editor/SmokeTestB.cs` |
 
 Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `GameEvents`, `PlayerRef`, `GameSettings`, `Layers`).
@@ -42,6 +44,8 @@ Abrir `Scenes/Sandbox_B` y pulsar Play.
 | 1 / 2 / 3 / 4 / 0 | Mano derecha: pistola / puño / abierta / pellizco / relajada |
 | Espacio | Bajar el pulgar (dispara si la mano está en pistola) |
 | C (mantener) y soltar | Cargar el rayo con las dos manos y, al soltar, empujar y disparar |
+| G (mantener) | Brazos cruzados: escudo |
+| 2 + U y después 3 | Ataque definitivo: puño con la palma arriba (acumular) y abrir (explotar). Antes: Menú › Poderes › Cargar al 100 % |
 | Q (mantener) | Palma izquierda hacia la cara (abre el menú) |
 | M | Fijar o soltar el menú (para usarlo con el ratón) |
 | Clic izquierdo | Pulsar botones del menú |
@@ -59,6 +63,8 @@ Abrir `Scenes/Sandbox_B` y pulsar Play.
 | Juntar las manos abiertas, con las palmas hacia delante | Cargar el rayo (esfera entre las manos) |
 | Empujar las manos hacia delante | Disparar el rayo (mínimo 35 % de carga) |
 | Separar las manos sin empujar | Cancelar la carga |
+| Cruzar los brazos con las palmas hacia fuera | Escudo: bloquea los golpes que vienen de delante; dura 4 s y se recarga |
+| Puño con la palma al cielo (barra llena) y abrir la mano | Ataque definitivo: explosión de 4 m, quemaduras alrededor y aviso a A para cerrar los portales |
 | Mirarse la palma izquierda | Abrir el menú; se pulsa con la punta del índice derecho |
 
 Si la flecha amarilla (normal de la palma) sale del dorso, marcar `Invert Palm Normal` en `HandTracker`.
@@ -70,7 +76,8 @@ Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetec
 - **Zombis**: zombis por segundo, portales activos, puerta, máximo a la vez, tipos, tamaño y velocidad.
   Botones **Aparecer zombi** (delante, sin meterlo en una pared) y **Eliminar zombis**, para probar en las gafas sin teclado.
 - **Gore**: nivel 0–3, color de la sangre, límite de manchas y "Limpiar sala".
-- **Poderes**: color de la energía, ayuda para apuntar, sensibilidad de los gestos y disparo automático.
+- **Poderes**: color de la energía, ayuda para apuntar, sensibilidad de los gestos, disparo automático, modo de carga del
+  ataque definitivo (tiempo, eliminaciones o mixta) y "Cargar al 100 %".
 - **Depurar**: ver manos, ver malla y planos, modo de oclusión, pausa y reiniciar (elimina zombis, limpia la sala y reaparece).
 
 ## GORE
@@ -84,6 +91,12 @@ Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetec
 
 Las manchas se colocan lanzando rayos contra la sala real en la dirección del golpe y aparecen
 sincronizadas con las gotas visibles. Es más fiable y más barato en Quest 3 que las colisiones de partículas.
+
+## Ataque definitivo
+
+- La barra está sobre la muñeca izquierda y late cuando está llena.
+- Se carga con el tiempo (90 s) y con cada eliminación (15). Las eliminaciones de la propia explosión no cuentan.
+- Al estallar lanza `GameEvents.UltimateTriggered(centro, radio)` (contrato nuevo): A cierra ahí los portales.
 
 ## Notas
 

@@ -61,8 +61,9 @@ namespace SGI.EditorTools
             var occluder = Custom(MatDir + "/M_DepthOccluder.mat", "SGI/DepthOccluder");
             var debugSurface = Unlit(MatDir + "/M_SceneDebug.mat", new Color(1f, 1f, 1f, 0.28f), true);
             var debugMesh = Unlit(MatDir + "/M_SceneMeshDebug.mat", new Color(0.6f, 0.9f, 1f, 0.12f), true);
-            var skin = Lit(MatDir + "/M_ZombieSkin.mat", new Color(0.45f, 0.62f, 0.38f));
-            var cloth = Lit(MatDir + "/M_ZombieCloth.mat", new Color(0.28f, 0.22f, 0.2f));
+            // Zombis con SGI/OccludableLit: se ocultan también con la profundidad del sensor (manos, personas).
+            var skin = Occludable(MatDir + "/M_ZombieSkin.mat", new Color(0.45f, 0.62f, 0.38f));
+            var cloth = Occludable(MatDir + "/M_ZombieCloth.mat", new Color(0.28f, 0.22f, 0.2f));
             var roomSolid = Lit(MatDir + "/M_EditorRoom.mat", new Color(0.35f, 0.35f, 0.38f));
             var roomFurniture = Lit(MatDir + "/M_EditorRoomFurniture.mat", new Color(0.55f, 0.42f, 0.3f));
 
@@ -439,6 +440,16 @@ namespace SGI.EditorTools
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", 0.2f);
             BaseShaderGUI.SetMaterialKeywords(m);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material Occludable(string path, Color color)
+        {
+            var m = LoadOrCreate(path, "SGI/OccludableLit");
+            m.SetColor("_BaseColor", color);
+            m.shaderKeywords = new string[0]; // quita las palabras clave que dejó URP/Lit
+            m.renderQueue = -1;               // usar la cola del shader
             EditorUtility.SetDirty(m);
             return m;
         }

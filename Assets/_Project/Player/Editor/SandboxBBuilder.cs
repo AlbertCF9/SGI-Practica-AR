@@ -72,6 +72,10 @@ namespace SGI.EditorTools
             var ash = Particle(MatDir + "/M_Ash.mat", false);
             var menuPanel = Unlit(MatDir + "/M_MenuPanel.mat", new Color(0.04f, 0.06f, 0.09f, 0.88f), true, false, queue: 2990);
             var menuButton = Unlit(MatDir + "/M_MenuButton.mat", new Color(0.16f, 0.22f, 0.3f, 0.95f), true, false, queue: 2995);
+            // Semana 3
+            var shield = Unlit(MatDir + "/M_Shield.mat", new Color(0.2f, 0.8f, 1f, 0.25f), true, false, cullOff: true);
+            var shockwave = Unlit(MatDir + "/M_Shockwave.mat", new Color(0.2f, 0.8f, 1f, 0.6f), true, true, cullOff: true);
+            var bar = Unlit(MatDir + "/M_UltimateBar.mat", Color.white, true, false, queue: 2995);
 
             // ------------------------------------------------------------ prefabs
             var boltPrefab = BuildBoltPrefab(energy, trail);
@@ -79,7 +83,8 @@ namespace SGI.EditorTools
             var dummyPrefab = BuildDummyPrefab(dummy);
             var effectsPrefab = BuildEffectsPrefab(blood, scorch, bloodParticle, ash);
             var bodyPrefab = BuildPlayerBodyPrefab(vignette);
-            var systemsPrefab = BuildPlayerSystemsPrefab(boltPrefab, impactPrefab, energy, debug, beamGlow, menuPanel, menuButton);
+            var systemsPrefab = BuildPlayerSystemsPrefab(boltPrefab, impactPrefab, energy, debug, beamGlow, menuPanel, menuButton,
+                                                         shield, shockwave, bar);
 
             // ------------------------------------------------------------ escena
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -186,7 +191,8 @@ namespace SGI.EditorTools
         }
 
         static GameObject BuildPlayerSystemsPrefab(EnergyBolt boltPrefab, ImpactFx impactPrefab, Material energy, Material debug,
-                                                   Material beamGlow, Material menuPanel, Material menuButton)
+                                                   Material beamGlow, Material menuPanel, Material menuButton,
+                                                   Material shieldMat, Material shockwaveMat, Material barMat)
         {
             var sys = new GameObject("P_PlayerSystems");
             var tracker = sys.AddComponent<HandTracker>();
@@ -207,6 +213,14 @@ namespace SGI.EditorTools
             Set(beam, "orbMaterial", energy);
             Set(beam, "beamMaterial", beamGlow);
             Set(beam, "impactPrefab", impactPrefab);
+            var shieldC = sys.AddComponent<EnergyShield>();
+            Set(shieldC, "detector", detector);
+            Set(shieldC, "shieldMaterial", shieldMat);
+            var ult = sys.AddComponent<UltimateAttack>();
+            Set(ult, "detector", detector);
+            Set(ult, "orbMaterial", energy);
+            Set(ult, "shockwaveMaterial", shockwaveMat);
+            Set(ult, "barMaterial", barMat);
             var menu = sys.AddComponent<WristMenu>();
             Set(menu, "detector", detector);
             Set(menu, "panelMaterial", menuPanel);

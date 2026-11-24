@@ -15,6 +15,8 @@ GameObject:
   - component: {fileID: 215120335744571196}
   - component: {fileID: 4380597119889051448}
   - component: {fileID: 7141820221290512782}
+  - component: {fileID: 6651639714054249392}
+  - component: {fileID: 7937926043418512125}
   - component: {fileID: 2240579156540953035}
   - component: {fileID: 2981613928521798593}
   - component: {fileID: 4951360998745591564}
@@ -150,6 +152,51 @@ MonoBehaviour:
   minRadius: 0.06
   maxRadius: 0.18
   beamDuration: 0.45
+--- !u!114 &6651639714054249392
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 270ffa20eb19ca445a94fd2576b2c26a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.EnergyShield
+  detector: {fileID: 8466404726068364181}
+  shieldMaterial: {fileID: 2100000, guid: d1f4c5f3349423c489794227a7c267b6, type: 2}
+  maxHandsDistance: 0.4
+  minForward: 0.12
+  palmsOutDot: 0
+  confirmTime: 0.15
+  maxDuration: 4
+  cooldown: 5
+  blockFraction: 1
+  coverAngle: 75
+--- !u!114 &7937926043418512125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93e32d0bd82e88142bb92b72c0948dc2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.UltimateAttack
+  detector: {fileID: 8466404726068364181}
+  orbMaterial: {fileID: 2100000, guid: 6e12ef3aa356351408074643a8962fbc, type: 2}
+  shockwaveMaterial: {fileID: 2100000, guid: 38a733692b4d84347856c323e315ac3c, type: 2}
+  barMaterial: {fileID: 2100000, guid: ccc3451c39ff44b41844e6a34eb5172d, type: 2}
+  gatherTime: 1
+  minGather: 0.5
+  cancelGrace: 0.4
+  radius: 4
+  damage: 500
+  shockwaveTime: 0.6
+  scorchRays: 24
 --- !u!114 &2240579156540953035
 MonoBehaviour:
   m_ObjectHideFlags: 0

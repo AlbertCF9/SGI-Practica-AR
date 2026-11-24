@@ -1,0 +1,143 @@
+// A2 · Material de los zombis que SÍ se oculta con la profundidad del sensor de las Quest 3
+// (manos y personas que se ponen delante). Añadido en la revisión A+B.
+//
+// Cómo funciona: ARShaderOcclusion (en la cámara) publica la profundidad del entorno como textura global
+// y activa la palabra clave XR_HARD_OCCLUSION o XR_SOFT_OCCLUSION. Este shader proyecta cada píxel del
+// zombi en la imagen de profundidad y, si hay algo real más cerca, baja su alfa (premultiplicado):
+// el passthrough se ve a través. En el editor (sin sensor) no hay palabra clave y no se oculta nada.
+//
+// Iluminación sencilla (Lambert + luz ambiental), suficiente para los zombis estilizados.
+// Mantiene _BaseColor, así que el parpadeo blanco de Zombie.cs (MaterialPropertyBlock) sigue funcionando.
+Shader "SGI/OccludableLit"
+{
+    Properties
+    {
+        _BaseColor ("Color", Color) = (1, 1, 1, 1)
+        [Toggle] _ReceiveAmbient ("Luz ambiental", Float) = 1
+        _SoftEdge ("Borde suave (fracción de la distancia)", Range(0.005, 0.2)) = 0.04
+        _DepthBias ("Margen de profundidad (m)", Range(0, 0.2)) = 0.03
+    }
+
+    SubShader
+    {
+        // Después de los oclusores de la malla (Geometry-10) y de lo opaco.
+        Tags { "RenderType" = "Transparent" "Queue" = "AlphaTest+10" "RenderPipeline" = "UniversalPipeline" }
+
+        Pass
+        {
+            Name "ForwardOccludable"
+            Tags { "LightMode" = "UniversalForward" }
+
+            // Alfa premultiplicado: con alfa 0 se ve el passthrough.
+            Blend One OneMinusSrcAlpha
+            ZWrite On
+            ZTest LEqual
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ XR_LINEAR_DEPTH
+            #pragma multi_compile _ XR_HARD_OCCLUSION XR_SOFT_OCCLUSION
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.xr.arfoundation/Assets/Shaders/Utils.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float _ReceiveAmbient;
+                float _SoftEdge;
+                float _DepthBias;
+            CBUFFER_END
+
+            #if defined(XR_HARD_OCCLUSION) || defined(XR_SOFT_OCCLUSION)
+                TEXTURE2D_ARRAY_FLOAT(_EnvironmentDepthTexture);
+                SAMPLER(sampler_EnvironmentDepthTexture);
+                float4x4 _EnvironmentDepthProjectionMatrices[2];
+                int _IsOcclusionOn;
+            #endif
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings o = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                VertexPositionInputs p = GetVertexPositionInputs(input.positionOS.xyz);
+                o.positionCS = p.positionCS;
+                o.positionWS = p.positionWS;
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return o;
+            }
+
+            // 1 = visible, 0 = tapado por algo real.
+            float Visibility(float3 positionWS)
+            {
+            #if defined(XR_HARD_OCCLUSION) || defined(XR_SOFT_OCCLUSION)
+                if (_IsOcclusionOn == 0) return 1.0;
+
+                float4 clip = mul(_EnvironmentDepthProjectionMatrices[unity_StereoEyeIndex], float4(positionWS, 1.0));
+                float2 uv = (clip.xy / clip.w + 1.0) * 0.5;
+                if (any(uv < 0.0) || any(uv > 1.0)) return 1.0;
+
+                float envRaw = SAMPLE_TEXTURE2D_ARRAY(_EnvironmentDepthTexture, sampler_EnvironmentDepthTexture, uv, unity_StereoEyeIndex).r;
+                #if defined(XR_LINEAR_DEPTH)
+                    float envLinear = envRaw;
+                #else
+                    float envLinear = LinearizeDepth(ConvertDepthToSymmetricRange(envRaw));
+                #endif
+                float sceneLinear = LinearizeDepth(clip.z / clip.w);
+
+                // Margen para que el propio suelo o la pared donde está el zombi no lo corten.
+                float diff = envLinear + _DepthBias - sceneLinear;
+                #if defined(XR_SOFT_OCCLUSION)
+                    // Borde suave proporcional a la distancia (el sensor es menos preciso de lejos).
+                    float band = max(0.01, sceneLinear * _SoftEdge);
+                    return saturate(diff / band + 0.5);
+                #else
+                    return diff > 0.0 ? 1.0 : 0.0;
+                #endif
+            #else
+                return 1.0;
+            #endif
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+
+                float3 n = normalize(input.normalWS);
+                Light mainLight = GetMainLight();
+                float ndl = saturate(dot(n, mainLight.direction)) * 0.75 + 0.25; // nunca negro del todo
+                float3 ambient = _ReceiveAmbient > 0.5 ? SampleSH(n) * 0.6 : 0;
+                float3 rgb = _BaseColor.rgb * (mainLight.color * ndl + ambient);
+
+                float a = _BaseColor.a * Visibility(input.positionWS);
+                clip(a - 0.01);
+                return half4(rgb * a, a);
+            }
+            ENDHLSL
+        }
+    }
+    FallBack Off
+}
