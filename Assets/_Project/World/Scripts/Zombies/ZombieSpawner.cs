@@ -40,6 +40,14 @@ namespace SGI.World
             return Instance != null ? Instance.SpawnInternal(position) : null;
         }
 
+        /// <summary>Como Spawn(posición) pero con un tipo concreto (A9) en vez de uno al azar.</summary>
+        public static Zombie Spawn(Vector3 position, ZombieTypes type)
+        {
+            var z = Spawn(position);
+            if (z != null) z.SetType(type);
+            return z;
+        }
+
         /// <summary>
         /// A4 · Hace aparecer un zombi que sale de un portal o de la puerta (ver Zombie.ActivateEmerging).
         /// Devuelve null si se ha llegado al máximo (maxAlive &lt;= 0: GameSettings.maxZombies).

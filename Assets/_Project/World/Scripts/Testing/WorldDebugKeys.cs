@@ -8,6 +8,7 @@ namespace SGI.World
     /// Teclas de prueba de la Persona A en el editor:
     ///   Z: aparece un zombi a 3 m delante de la cámara · X: elimina todos los zombis
     ///   V: depuración de la sala on/off · O: cambia el modo de oclusión (Off/Depth/Mesh/Hybrid)
+    ///   1-4: aparece un zombi de cada tipo (caminante, trepador, saltador, reptante)
     ///   B: un zombi recibe el daño de un disparo (útil para ver la muerte sin las manos)
     /// </summary>
     public class WorldDebugKeys : MonoBehaviour
@@ -30,16 +31,22 @@ namespace SGI.World
                 Debug.Log($"[A] Modo de oclusión: {next}");
             }
             if (kb.bKey.wasPressedThisFrame) HitFirst();
+            // 1 caminante · 2 trepador · 3 saltador · 4 reptante (a 3 m, delante de la cámara)
+            if (kb.digit1Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Walker);
+            if (kb.digit2Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Climber);
+            if (kb.digit3Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Jumper);
+            if (kb.digit4Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Crawler);
         }
 
-        void SpawnInFront()
+        void SpawnInFront(ZombieTypes? type = null)
         {
             var cam = Camera.main;
             if (cam == null) return;
             Vector3 fwd = cam.transform.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
-            var z = ZombieSpawner.Spawn(cam.transform.position + fwd.normalized * spawnDistance);
+            Vector3 pos = cam.transform.position + fwd.normalized * spawnDistance;
+            var z = type.HasValue ? ZombieSpawner.Spawn(pos, type.Value) : ZombieSpawner.Spawn(pos);
             if (z == null) Debug.Log("[A] No se puede crear otro zombi (máximo alcanzado).");
         }
 

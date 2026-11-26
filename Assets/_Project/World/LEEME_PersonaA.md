@@ -84,7 +84,38 @@ sala y se encoge hasta un 15 % si el suelo mide menos de 12 m². Mínimo 0,9 m.
   una pared (se ve una vista previa). *Quitar* los elimina.
 - Si la sala no tiene paredes detectadas, los zombis aparecen delante del jugador levantándose del suelo.
 
-Pendiente: A8 (muebles), A9 (tipos), A10 (cercanía y contorno), A13 (jefe), A14 (rendimiento).
+## Semana 3 (A8, A9, A10)
+
+| Tarea | Scripts |
+|---|---|
+| A9 Cuatro tipos de zombi | `Scripts/Zombies/ZombieTraits.cs` (números y color de cada tipo), `Zombie.SetType`, `ZombieSpawner.Spawn(pos, tipo)` |
+| A8 Muebles | `ZombieTraits.cs` (`FurnitureCrossing`: geometría) y `Zombie.cs` (estados `Crossing` y `Hiding`), poses en `ZombieAnimator.cs` |
+| A10 Cercanía y contorno | `Shaders/SGI_OccludableLit.shader` (transparencia de cerca y pase `OccludedOutline`) |
+| Pruebas | `Editor/SmokeTestW3.cs` (menú **SGI › A · Prueba semana 3**) |
+
+**Tipos** (el menú de B los activa con `GameSettings.allowedTypes`; cada zombi que aparece elige uno al azar entre los permitidos):
+
+| Tipo | Vida | Velocidad | Con los muebles | Contorno |
+|---|---|---|---|---|
+| Caminante | 50 | ×1,0 | Rodea por la NavMesh | verde |
+| Trepador | 60 | ×0,9 | Se sube a muebles de hasta 1,15 m y los cruza por encima | naranja |
+| Saltador | 35 | ×1,2 | Salta los muebles de hasta 1 m (máx. 2,2 m de ancho) y da saltos en el suelo | rojo |
+| Reptante | 40 | ×0,75 | Va tumbado a ras de suelo y pasa por debajo de las mesas (hueco libre ≥ 0,4 m) | violeta |
+
+- **Cruzar muebles**: el trepador, el saltador y el reptante miran si la línea recta hacia el jugador corta un mueble
+  (`FurnitureCrossing.TryFind`). Si pueden cruzarlo, van derechos a él en vez de rodearlo y lo cruzan.
+- **Esconderse**: cuando el jugador mira a un zombi (menos de 35°) a entre 2,5 y 7 m, un caminante, trepador o reptante puede
+  ir detrás de un mueble que lo tape de la vista, se agacha 1,6–3,2 s y vuelve a salir. El saltador no se esconde.
+  `Zombie.HidingEnabled` lo apaga y `Zombie.HideChance` ajusta la probabilidad.
+- **Transparencia de cerca (A10)**: lo que se acerca a menos de 0,9 m de la cámara se hace transparente hasta un 25 % a 0,35 m,
+  para que nunca tape la vista (parámetros `_NearStart`, `_NearEnd`, `_NearMinAlpha` del material).
+- **Contorno tapado (A10)**: cuando un mueble o una pared (la malla oclusora) tapa a un zombi, se dibuja su silueta con el color
+  de su tipo (`_OutlineAlpha`). Usa el buffer de plantilla para no pintarse encima del propio zombi.
+- Teclas de prueba: **1** caminante, **2** trepador, **3** saltador, **4** reptante (delante de la cámara, a 3 m).
+- Los muebles se toman de las cajas de Meta, que son macizas: para el reptante solo cuentan las de tipo mesa, y se supone un
+  tablero de 10 cm sobre patas.
+
+Pendiente: A13 (jefe), A14 (rendimiento).
 
 ## Pendiente / limitaciones conocidas
 
@@ -95,6 +126,6 @@ Pendiente: A8 (muebles), A9 (tipos), A10 (cercanía y contorno), A13 (jefe), A14
   material de los zombis cuando se pruebe en las gafas.
 - **Sin probar en las gafas**: planos, cajas y malla de Meta, el permiso `com.oculus.permission.USE_SCENE` y el
   rendimiento solo se han verificado por compilación y en el editor con la sala falsa.
-- El zombi rodea los muebles con la NavMesh (A7), pero todavía no se sube a ellos ni se esconde (A8).
+- Subirse, saltar, pasar por debajo y esconderse (A8) y los tipos (A9) se han probado solo en la sala falsa del editor.
 - Los zombis son figuras de primitivas animadas por código; se pueden cambiar por un modelo con animaciones
   manteniendo `Zombie` y los pivotes de `ZombieAnimator`.

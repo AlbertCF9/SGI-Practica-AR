@@ -66,6 +66,8 @@ namespace SGI.World
                 case Zombie.State.Walking:
                 case Zombie.State.Emerging: PoseWalking(dt); break;
                 case Zombie.State.Attacking: PoseAttacking(dt); break;
+                case Zombie.State.Crossing: PoseCrossing(dt); break;
+                case Zombie.State.Hiding: PoseHiding(dt); break;
                 case Zombie.State.Dying: PoseDying(m_Zombie.DeathProgress); break;
             }
         }
@@ -88,6 +90,7 @@ namespace SGI.World
 
         void PoseWalking(float dt)
         {
+            if (m_Zombie.IsCrawler) { PoseCrawling(dt, false); return; }
             float speed = GameSettingsSpeed();
             m_Phase += dt * walkCycleSpeed * speed;
             float s = Mathf.Sin(m_Phase);
@@ -106,6 +109,7 @@ namespace SGI.World
 
         void PoseAttacking(float dt)
         {
+            if (m_Zombie.IsCrawler) { PoseCrawling(dt, true); return; }
             m_Phase += dt * 8f;
             rig.localScale = Vector3.one;
             rig.localRotation = Quaternion.identity;
@@ -118,6 +122,93 @@ namespace SGI.World
             Set(armR, armsForward - swing - m_AttackKick * 25f, -8f);
             Set(torso, 14f + m_AttackKick * 22f - m_HitKick * 22f, 0f);
             Set(head, 10f - m_HitKick * 25f, Mathf.Sin(m_Phase * 0.7f) * 8f);
+        }
+
+
+        // ------------------------------------------------------------------ A8/A9 · poses nuevas
+
+        const float CrawlPitch = 78f;     // el cuerpo se tumba hacia delante
+        const float CrawlShift = -0.95f;  // y se echa atrás para que la cabeza quede cerca del pivote
+
+        /// <summary>Reptante: tumbado boca abajo, arrastrándose con los brazos.</summary>
+        void PoseCrawling(float dt, bool attacking)
+        {
+            m_Phase += dt * (attacking ? 9f : 7f) * GameSettingsSpeed();
+            float s = Mathf.Sin(m_Phase);
+            rig.localScale = Vector3.one;
+            rig.localRotation = Quaternion.Euler(CrawlPitch - m_HitKick * 10f, 0f, 0f);
+            rig.localPosition = new Vector3(0f, 0.1f + Mathf.Abs(s) * 0.015f, CrawlShift);
+
+            float reach = attacking ? -150f + Mathf.Sin(m_Phase * 1.4f) * 25f - m_AttackKick * 20f : -120f;
+            Set(armL, reach + s * 35f, 12f);
+            Set(armR, reach - s * 35f, -12f);
+            Set(legL, s * 10f, 0f);
+            Set(legR, -s * 10f, 0f);
+            Set(torso, -10f, s * 6f);
+            Set(head, -55f - m_HitKick * 20f, Mathf.Sin(m_Phase * 0.5f) * 12f);
+        }
+
+        /// <summary>Cruzar un mueble: trepar, saltar, pasar por debajo o dar un salto en el suelo.</summary>
+        void PoseCrossing(float dt)
+        {
+            float t = m_Zombie.CrossProgress;
+            m_Phase += dt * 11f;
+            float s = Mathf.Sin(m_Phase);
+
+            switch (m_Zombie.Cross)
+            {
+                case CrossKind.Under:
+                    PoseCrawling(dt, false);
+                    break;
+
+                case CrossKind.Climb:
+                    rig.localScale = Vector3.one;
+                    rig.localRotation = Quaternion.identity;
+                    rig.localPosition = Vector3.zero;
+                    // sube agarrándose (brazos arriba), cruza a gatas por encima y baja
+                    bool onTop = t > 0.25f && t < 0.75f;
+                    Set(armL, onTop ? -100f + s * 25f : -160f + s * 20f, 8f);
+                    Set(armR, onTop ? -100f - s * 25f : -160f - s * 20f, -8f);
+                    Set(legL, -35f + s * 30f, 0f);
+                    Set(legR, -35f - s * 30f, 0f);
+                    Set(torso, onTop ? 38f : 18f, 0f);
+                    Set(head, -12f, 0f);
+                    break;
+
+                default: // Jump / Leap
+                    rig.localScale = Vector3.one;
+                    rig.localRotation = Quaternion.Euler(Mathf.Lerp(-10f, 14f, t), 0f, 0f);
+                    rig.localPosition = Vector3.zero;
+                    float tuck = Mathf.Sin(t * Mathf.PI);          // 0 al despegar y aterrizar, 1 en el aire
+                    Set(legL, -70f * tuck - 10f, 0f);
+                    Set(legR, -50f * tuck - 10f, 0f);
+                    Set(armL, Mathf.Lerp(-80f, -165f, tuck), 10f);
+                    Set(armR, Mathf.Lerp(-80f, -165f, tuck), -10f);
+                    Set(torso, 6f + 14f * tuck, 0f);
+                    Set(head, -8f, 0f);
+                    break;
+            }
+        }
+
+        /// <summary>Escondido: anda agachado hasta el mueble y espera asomándose.</summary>
+        void PoseHiding(float dt)
+        {
+            if (!m_Zombie.HideWaiting)
+            {
+                PoseWalking(dt);
+                return;
+            }
+            m_Phase += dt * 3f;
+            float peek = Mathf.Sin(m_Phase) * 0.5f + 0.5f;
+            rig.localScale = new Vector3(1f, 0.72f, 1f);
+            rig.localRotation = Quaternion.identity;
+            rig.localPosition = Vector3.zero;
+            Set(legL, -20f, 0f);
+            Set(legR, -20f, 0f);
+            Set(armL, -40f, 14f);
+            Set(armR, -40f, -14f);
+            Set(torso, 28f, peek * 10f);
+            Set(head, -10f, Mathf.Lerp(-18f, 18f, peek));
         }
 
         void PoseDying(float t)
@@ -135,8 +226,17 @@ namespace SGI.World
             // Cae hacia atrás en ~0,5 s, se queda quieto y se encoge al final.
             float fall = Mathf.Clamp01(t / 0.22f);
             float ease = 1f - (1f - fall) * (1f - fall);
-            rig.localRotation = Quaternion.Euler(Mathf.Lerp(0f, -88f, ease), 0f, 0f);
-            rig.localPosition = new Vector3(0f, Mathf.Lerp(0f, 0.12f, ease), 0f);
+            if (m_Zombie.IsCrawler)
+            {
+                // El reptante se queda tumbado y se desploma de lado
+                rig.localRotation = Quaternion.Euler(CrawlPitch, 0f, Mathf.Lerp(0f, 80f, ease));
+                rig.localPosition = new Vector3(0f, Mathf.Lerp(0.1f, 0.2f, ease), CrawlShift);
+            }
+            else
+            {
+                rig.localRotation = Quaternion.Euler(Mathf.Lerp(0f, -88f, ease), 0f, 0f);
+                rig.localPosition = new Vector3(0f, Mathf.Lerp(0f, 0.12f, ease), 0f);
+            }
             float shrink = Mathf.InverseLerp(0.75f, 1f, t);
             rig.localScale = Vector3.one * (1f - shrink * shrink);
 

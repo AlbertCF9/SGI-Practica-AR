@@ -25,9 +25,9 @@ Estado a 24/11/2026 (tarde). Leyenda: ✅ hecho · 🧪 hecho, falta probar en l
 | A4 | Portales (efecto, salida enmascarada, `CloseAll`) | 3 | S2 | 🧪 Hecho por Henry (`Portal`, recorte en el shader; se cierran con `UltimateTriggered`) |
 | A5 | Avisos en el portal (luz, grieta, sonido 3D, `PortalOpening`) | 1 | S2 | 🧪 Hecho por Henry |
 | A7 | Rutas por la sala (NavMesh) | 4 | S2 | 🧪 Hecho por Henry (`RoomNavMesh`, `NavPathFollower`) |
-| A8 | Interacción con los muebles (rodear, subirse, esconderse, pasar por debajo) | 5 | S3 | ⏳ |
-| A9 | Cuatro tipos de zombi | 4 | S3 | ⏳ |
-| A10 | Cercanía y visibilidad (transparencia de cerca, contorno tapado) | 3 | S3 | ⏳ |
+| A8 | Interacción con los muebles (rodear, subirse, esconderse, pasar por debajo) | 5 | S3 | 🧪 Hecho en `albert` (probado en la sala falsa) |
+| A9 | Cuatro tipos de zombi | 4 | S3 | 🧪 Hecho en `albert` |
+| A10 | Cercanía y visibilidad (transparencia de cerca, contorno tapado) | 3 | S3 | 🧪 Hecho en `albert` (en el shader; falta verlo en las gafas) |
 | A13 | Jefe final | 3 | S4 | ⏳ |
 | A14 | Rendimiento (profiler en las gafas) | 2 | S4 | ⏳ |
 

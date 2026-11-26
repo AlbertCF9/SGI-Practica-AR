@@ -23,6 +23,12 @@ Shader "SGI/OccludableLit"
         _EmissionColor ("Emisión", Color) = (0, 0, 0, 1)
         // Plano de recorte (a, b, c, d): se descarta lo que queda detrás (a·x + b·y + c·z + d < 0).
         // Lo usa el zombi al salir de un portal: no se ve la parte que aún está dentro de la pared.
+        // A10 · Cercanía: cuando algo se acerca a la cámara se vuelve transparente para no tapar la vista.
+        _NearStart ("Transparencia: empieza a (m)", Range(0.2, 3)) = 0.9
+        _NearEnd ("Transparencia: mínima a (m)", Range(0.05, 2)) = 0.35
+        _NearMinAlpha ("Transparencia: opacidad mínima", Range(0, 1)) = 0.25
+        // A10 · Contorno de lo que está tapado por un mueble o una pared (silueta fantasma).
+        _OutlineAlpha ("Contorno tapado: opacidad", Range(0, 1)) = 0.55
         [HideInInspector] _ClipPlane ("Plano de recorte", Vector) = (0, 0, 0, 1)
     }
 
@@ -41,6 +47,8 @@ Shader "SGI/OccludableLit"
             ZWrite On
             ZTest LEqual
             Cull Back
+            // Marca los píxeles donde el zombi se ve, para que el contorno tapado no los pinte encima.
+            Stencil { Ref 1 Comp Always Pass Replace }
 
             HLSLPROGRAM
             #pragma target 4.5
@@ -63,7 +71,19 @@ Shader "SGI/OccludableLit"
                 float4 _RimColor;
                 float _RimPower;
                 float4 _EmissionColor;
+                float _NearStart;
+                float _NearEnd;
+                float _NearMinAlpha;
+                float _OutlineAlpha;
             CBUFFER_END
+
+            // 1 = opaco, _NearMinAlpha = pegado a la cara.
+            float NearAlpha(float3 positionWS)
+            {
+                float d = distance(positionWS, GetCameraPositionWS());
+                float k = saturate((d - _NearEnd) / max(0.01, _NearStart - _NearEnd));
+                return lerp(_NearMinAlpha, 1.0, k);
+            }
 
             #if defined(XR_HARD_OCCLUSION) || defined(XR_SOFT_OCCLUSION)
                 TEXTURE2D_ARRAY_FLOAT(_EnvironmentDepthTexture);
@@ -148,9 +168,90 @@ Shader "SGI/OccludableLit"
                 float rim = pow(1.0 - saturate(dot(n, v)), _RimPower);
                 rgb += _RimColor.rgb * rim * 0.6 + _EmissionColor.rgb;
 
-                float a = _BaseColor.a * Visibility(input.positionWS);
+                float a = _BaseColor.a * Visibility(input.positionWS) * NearAlpha(input.positionWS);
                 clip(a - 0.01);
                 return half4(rgb * a, a);
+            }
+            ENDHLSL
+        }
+
+        // A10 · Contorno tapado: donde un mueble o una pared (malla oclusora, que escribe profundidad)
+        // esconde al zombi se dibuja su silueta con el color de su tipo, para saber dónde está.
+        Pass
+        {
+            Name "OccludedOutline"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest Greater
+            Cull Back
+            Stencil { Ref 1 Comp NotEqual }
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _BaseColor;
+                float _ReceiveAmbient;
+                float _SoftEdge;
+                float _DepthBias;
+                float4 _ClipPlane;
+                float4 _RimColor;
+                float _RimPower;
+                float4 _EmissionColor;
+                float _NearStart;
+                float _NearEnd;
+                float _NearMinAlpha;
+                float _OutlineAlpha;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings vert(Attributes input)
+            {
+                Varyings o = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                VertexPositionInputs p = GetVertexPositionInputs(input.positionOS.xyz);
+                o.positionCS = p.positionCS;
+                o.positionWS = p.positionWS;
+                o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                return o;
+            }
+
+            half4 frag(Varyings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                clip(dot(float4(input.positionWS, 1.0), _ClipPlane));
+
+                float3 n = normalize(input.normalWS);
+                float3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                float rim = pow(1.0 - saturate(dot(n, v)), 1.5);
+                // Silueta brillante en los bordes y un relleno tenue para ver la forma entera.
+                float a = _OutlineAlpha * (0.3 + 0.7 * rim) * _BaseColor.a;
+                return half4(_RimColor.rgb * a * 1.4, a);
             }
             ENDHLSL
         }

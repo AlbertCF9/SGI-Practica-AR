@@ -39,7 +39,7 @@ namespace SGI.World
     [RequireComponent(typeof(ZombieAnimator))]
     public class Zombie : MonoBehaviour, IDamageable
     {
-        public enum State { Rising, Walking, Attacking, Dying, Dead, Emerging }
+        public enum State { Rising, Walking, Attacking, Dying, Dead, Emerging, Crossing, Hiding }
 
         [Header("Cuerpo")]
         [SerializeField] Transform model;              // se escala a la altura final
@@ -57,12 +57,21 @@ namespace SGI.World
 
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int ClipPlane = Shader.PropertyToID("_ClipPlane");
+        static readonly int RimColor = Shader.PropertyToID("_RimColor");
         static readonly Vector4 NoClip = new Vector4(0f, 0f, 0f, 1f);
 
         public bool IsAlive => m_State != State.Dying && m_State != State.Dead;
         public State Current => m_State;
         public float Health => m_Health;
         public float Height { get; private set; }
+
+        /// <summary>Los zombis pueden esconderse detrás de muebles (se puede apagar para depurar o para las pruebas).</summary>
+        public static bool HidingEnabled = true;
+        /// <summary>Probabilidad de esconderse cada vez que se dan las condiciones (se evalúa una vez por segundo).</summary>
+        public static float HideChance = 0.45f;
+
+        /// <summary>Permite que se esconda ya (sin esperar la pausa inicial). Para las pruebas.</summary>
+        public void DebugAllowHideNow() => m_HideCooldown = 0f;
 
         /// <summary>Se avisa cuando el zombi ya no se usa (el spawner lo recoge para reutilizarlo).</summary>
         public event Action<Zombie> Finished;
@@ -76,10 +85,45 @@ namespace SGI.World
         Vector3 m_EmergeDir;
         float m_EmergeLeft;
         float m_SpeedMul = 1f;
+        float m_HealthMul = 1f;
+        float m_MaxHealth;
+
+        // A9 · tipo
+        ZombieTypes m_Type = ZombieTypes.Walker;
+        ZombieTraits m_Traits = ZombieTraits.For(ZombieTypes.Walker);
+        CapsuleCollider m_Capsule;
+        Vector3 m_CapsuleCenter;
+        float m_CapsuleHeight, m_CapsuleRadius;
+        int m_CapsuleDir;
+
+        // A8 · muebles
+        bool m_Approaching;
+        FurnitureHit m_ApproachHit;
+        CrossKind m_ApproachKind;
+        CrossKind m_CrossKind;
+        Vector3 m_CrossFrom, m_CrossTo;
+        float m_CrossTop, m_CrossT, m_CrossDur;
+        float m_BehaviourTimer, m_CrossCooldown, m_HideCooldown, m_LeapTimer;
+        Vector3 m_HideSpot;
+        float m_HideWait;
+        bool m_HideArrived;
+        SceneSurface m_LastCrossed;
+        int m_Crossings, m_Hides;
 
         /// <summary>La ruta actual tiene al menos dos puntos (para la depuración y las pruebas).</summary>
         public bool HasPath => m_Path.HasPath;
         public float SpeedMultiplier => m_SpeedMul;
+        public ZombieTypes Type => m_Type;
+        public ZombieTraits Traits => m_Traits;
+        public CrossKind Cross => m_CrossKind;
+        public float CrossProgress => m_State == State.Crossing ? Mathf.Clamp01(m_CrossT / Mathf.Max(0.01f, m_CrossDur)) : 0f;
+        public float CrossHeight => m_CrossTop;
+        public bool HideWaiting => m_State == State.Hiding && m_HideArrived;
+        public bool IsCrawler => m_Type == ZombieTypes.Crawler;
+        /// <summary>Veces que ha cruzado un mueble y que se ha escondido desde que apareció (para las pruebas).</summary>
+        public int Crossings => m_Crossings;
+        public int Hides => m_Hides;
+        public float MaxHealth => m_MaxHealth;
         MaterialPropertyBlock m_Mpb;
         Color[] m_BaseColors;
         Color[] m_Variant;           // color de este zombi (variación por aparición)
@@ -105,6 +149,12 @@ namespace SGI.World
                     ? tintRenderers[i].sharedMaterial.GetColor(BaseColor) : Color.white;
             m_Variant = (Color[])m_BaseColors.Clone();
             m_Colliders = GetComponentsInChildren<Collider>(true);
+            m_Capsule = GetComponentInChildren<CapsuleCollider>(true);
+            if (m_Capsule != null)
+            {
+                m_CapsuleCenter = m_Capsule.center; m_CapsuleHeight = m_Capsule.height;
+                m_CapsuleRadius = m_Capsule.radius; m_CapsuleDir = m_Capsule.direction;
+            }
 
             var others = new System.Collections.Generic.List<Renderer>();
             foreach (var r in GetComponentsInChildren<Renderer>(true))
@@ -160,8 +210,50 @@ namespace SGI.World
         public void ApplyDifficulty(float speedMultiplier, float healthMultiplier)
         {
             m_SpeedMul = Mathf.Max(0.1f, speedMultiplier);
-            m_Health = maxHealth * Mathf.Max(0.1f, healthMultiplier);
+            m_HealthMul = Mathf.Max(0.1f, healthMultiplier);
+            m_MaxHealth = maxHealth * m_Traits.health * m_HealthMul;
+            m_Health = m_MaxHealth;
         }
+
+        /// <summary>
+        /// A9 · Cambia el tipo de este zombi (vida, velocidad, contorno y forma de cruzar los muebles).
+        /// Al aparecer ya se elige uno al azar entre GameSettings.allowedTypes; esto sirve para forzarlo.
+        /// </summary>
+        public void SetType(ZombieTypes type)
+        {
+            if (type == ZombieTypes.None || type == ZombieTypes.All) type = ZombieTypes.Walker;
+            m_Type = type;
+            m_Traits = ZombieTraits.For(type);
+            m_MaxHealth = maxHealth * m_Traits.health * m_HealthMul;
+            m_Health = m_MaxHealth;
+            ConfigureCapsule();
+            m_TintDirty = true;
+        }
+
+        /// <summary>El reptante va a ras de suelo: su colisionador se tumba para que los disparos le acierten.</summary>
+        void ConfigureCapsule()
+        {
+            if (m_Capsule == null) return;
+            if (m_Type == ZombieTypes.Crawler)
+            {
+                m_Capsule.direction = 2;
+                m_Capsule.height = 1.45f;
+                m_Capsule.radius = 0.26f;
+                m_Capsule.center = new Vector3(0f, 0.28f, -0.3f);
+            }
+            else
+            {
+                m_Capsule.direction = m_CapsuleDir;
+                m_Capsule.height = m_CapsuleHeight;
+                m_Capsule.radius = m_CapsuleRadius;
+                m_Capsule.center = m_CapsuleCenter;
+            }
+        }
+
+        /// <summary>Punto del pecho (donde nace la sangre al morir).</summary>
+        public Vector3 ChestPoint => m_Type == ZombieTypes.Crawler
+            ? transform.position + Vector3.up * 0.3f
+            : transform.position + Vector3.up * (Height * 0.6f);
 
         void Prepare(Vector3 position)
         {
@@ -172,9 +264,15 @@ namespace SGI.World
             Height = ZombieSizing.ComputeHeight() * UnityEngine.Random.Range(0.94f, 1.06f);
             if (model != null) model.localScale = Vector3.one * (Height / modelBaseHeight);
 
-            m_Health = maxHealth;
+            m_HealthMul = 1f;
             m_SpeedMul = 1f;
             KilledSilently = false;
+            m_Approaching = false; m_CrossCooldown = 0f; m_LastCrossed = null;
+            m_HideCooldown = Time.time + UnityEngine.Random.Range(1f, 3f);
+            m_LeapTimer = UnityEngine.Random.Range(1.5f, 3.5f);
+            m_BehaviourTimer = UnityEngine.Random.Range(0f, 0.2f);
+            m_Crossings = 0; m_Hides = 0;
+            SetType(ZombieTraits.Pick(GameSettings.Instance.allowedTypes));
             m_Flash = 0f;
             m_AttackTimer = attackInterval * 0.5f;
             m_Clip = NoClip;
@@ -187,10 +285,11 @@ namespace SGI.World
         public void TakeDamage(DamageInfo info)
         {
             if (!IsAlive) return;
+            if (m_State == State.Hiding) { m_HideCooldown = Time.time + 6f; SetState(State.Walking); }
             m_Health -= info.amount;
             m_Flash = 1f;
             m_TintDirty = true;
-            if (m_Health > 0f && m_State != State.Emerging && m_State != State.Rising)
+            if (m_Health > 0f && m_State != State.Emerging && m_State != State.Rising && m_State != State.Crossing)
             {
                 // Reacción al golpe: retrocede un poco y echa el cuerpo atrás
                 Vector3 push = info.direction; push.y = 0f;
@@ -221,8 +320,7 @@ namespace SGI.World
             SetState(State.Dying);
             foreach (var c in m_Colliders) c.enabled = false;
             if (silent) return;
-            Vector3 chest = transform.position + Vector3.up * (Height * 0.6f);
-            GameEvents.RaiseZombieKilled(chest, m_DeathDir);
+            GameEvents.RaiseZombieKilled(ChestPoint, m_DeathDir);
         }
 
         /// <summary>True si murió con Kill() (sin jugador): la animación lo desintegra sin sangre.</summary>
@@ -262,7 +360,7 @@ namespace SGI.World
 
                 case State.Emerging:
                 {
-                    float step = baseSpeed * GameSettings.Instance.zombieSpeed * m_SpeedMul * m_SpeedVariation * 0.8f * dt;
+                    float step = CurrentSpeed * 0.8f * dt;
                     transform.position += m_EmergeDir * step;
                     m_EmergeLeft -= step;
                     if (m_EmergeLeft <= 0f)
@@ -280,6 +378,14 @@ namespace SGI.World
 
                 case State.Attacking:
                     UpdateAttacking(dt);
+                    break;
+
+                case State.Crossing:
+                    UpdateCrossing(dt);
+                    break;
+
+                case State.Hiding:
+                    UpdateHiding(dt);
                     break;
 
                 case State.Dying:
@@ -318,16 +424,17 @@ namespace SGI.World
 
         void UpdateWalking(float dt)
         {
-            float dist = DistanceToTarget(out _);
+            float dist = DistanceToTarget(out Vector3 straight);
 
             if (dist > stopDistance)
             {
+                if (UpdateFurnitureBehaviour(dt, dist, straight)) return;
+
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
                 if (dir.sqrMagnitude < 0.0001f) DistanceToTarget(out dir);
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
-                float speed = baseSpeed * GameSettings.Instance.zombieSpeed * m_SpeedMul * m_SpeedVariation;
-                transform.position += dir * Mathf.Min(speed * dt, dist - stopDistance);
+                transform.position += dir * Mathf.Min(CurrentSpeed * dt, dist - stopDistance);
             }
             else
             {
@@ -362,6 +469,226 @@ namespace SGI.World
             }
         }
 
+
+        // ------------------------------------------------------------------ A8 · muebles
+
+        /// <summary>Velocidad actual en m/s (ajustes, oleada, tipo y variación propia).</summary>
+        public float CurrentSpeed => baseSpeed * GameSettings.Instance.zombieSpeed * m_SpeedMul * m_Traits.speed * m_SpeedVariation;
+
+        /// <summary>
+        /// Trepador, saltador y reptante cruzan los muebles que hay en su línea recta hacia el jugador;
+        /// todos (menos el saltador) pueden esconderse detrás de un mueble cuando el jugador los mira.
+        /// Devuelve true si este fotograma ya se ha movido el zombi.
+        /// </summary>
+        bool UpdateFurnitureBehaviour(float dt, float dist, Vector3 straight)
+        {
+            m_BehaviourTimer -= dt;
+            if (m_BehaviourTimer <= 0f)
+            {
+                m_BehaviourTimer = 0.2f;
+                EvaluateFurniture(dist, straight);
+                if (m_State != State.Walking) return true;   // ha empezado a esconderse
+            }
+
+            if (m_Type == ZombieTypes.Jumper && !m_Approaching && dist > 3f)
+            {
+                m_LeapTimer -= dt;
+                if (m_LeapTimer <= 0f)
+                {
+                    m_LeapTimer = UnityEngine.Random.Range(2.2f, 3.6f);
+                    if (TryBeginLeap(straight)) return true;
+                }
+            }
+
+            if (!m_Approaching) return false;
+
+            // Va en línea recta hacia donde entra en el mueble.
+            Vector3 to = m_ApproachHit.entry - transform.position; to.y = 0f;
+            float d = to.magnitude;
+            if (d < 0.12f)
+            {
+                m_Approaching = false;
+                BeginCrossing(m_ApproachHit, m_ApproachKind);
+                return true;
+            }
+            Vector3 dir = to / d;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 8f);
+            transform.position += dir * Mathf.Min(CurrentSpeed * dt, d);
+            return true;
+        }
+
+        void EvaluateFurniture(float dist, Vector3 straight)
+        {
+            // 1) cruzar el mueble que corta la línea hacia el jugador
+            m_Approaching = false;
+            if (m_Type != ZombieTypes.Walker && Time.time >= m_CrossCooldown && RoomModel.HasData
+                && FurnitureCrossing.TryFind(transform.position, straight, 3.5f, out var hit, m_LastCrossed)
+                && hit.exitDist < dist - stopDistance * 0.5f
+                && FurnitureCrossing.CanCross(m_Type, hit, out var kind))
+            {
+                m_Approaching = true;
+                m_ApproachHit = hit;
+                m_ApproachKind = kind;
+                return;
+            }
+
+            // 2) esconderse detrás de un mueble si el jugador lo está mirando
+            if (HidingEnabled && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
+                && UnityEngine.Random.value < HideChance)
+            {
+                m_HideCooldown = Time.time + 1.2f;   // no se evalúa a cada fotograma
+                if (TryBeginHiding()) return;
+            }
+        }
+
+        bool TryBeginHiding()
+        {
+            var cam = PlayerRef.Head != null ? PlayerRef.Head : (Camera.main != null ? Camera.main.transform : null);
+            if (cam == null || !RoomModel.HasData) return false;
+
+            Vector3 mid = transform.position + Vector3.up * (Height * 0.5f);
+            if (Vector3.Angle(cam.forward, mid - cam.position) > 35f) return false;   // no lo está mirando
+            if (!FurnitureCrossing.TryFindHidingSpot(transform.position, cam.position, 2.8f, out Vector3 spot)) return false;
+            if (RoomNavMesh.IsReady)
+            {
+                if (!RoomNavMesh.TrySample(spot, 0.6f, out Vector3 nav)) return false;
+                spot = nav;
+            }
+
+            m_HideSpot = spot;
+            m_HideArrived = false;
+            m_HideWait = UnityEngine.Random.Range(1.6f, 3.2f);
+            m_Hides++;
+            m_Path.Reset();
+            m_Approaching = false;
+            SetState(State.Hiding);
+            return true;
+        }
+
+        void UpdateHiding(float dt)
+        {
+            if (!m_HideArrived)
+            {
+                Vector3 to = m_HideSpot - transform.position; to.y = 0f;
+                float d = to.magnitude;
+                if (d < 0.2f || m_StateTime > 6f) m_HideArrived = true;
+                else
+                {
+                    Vector3 dir = m_Path.Steer(transform.position, m_HideSpot);
+                    if (dir.sqrMagnitude < 0.0001f) dir = to / d;
+                    transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
+                    transform.position += dir * Mathf.Min(CurrentSpeed * dt, d);
+                    return;
+                }
+                m_StateTime = 0f;
+            }
+
+            // Espera agachado y vuelve a salir.
+            FaceTarget(false);
+            if (m_StateTime >= m_HideWait)
+            {
+                m_HideCooldown = Time.time + 9f;
+                m_Path.Reset();
+                SetState(State.Walking);
+            }
+        }
+
+        bool TryBeginLeap(Vector3 straight)
+        {
+            Vector3 from = transform.position;
+            Vector3 to = from + straight * 1.7f;
+            if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(to, 0.4f, out to)) return false;
+            if (FurnitureCrossing.TryFind(from, straight, 1.9f, out _)) return false;   // hay un mueble en medio
+            m_CrossKind = CrossKind.Leap;
+            StartCrossing(from, new Vector3(to.x, from.y, to.z), 0.45f, 0.75f);
+            return true;
+        }
+
+        void BeginCrossing(in FurnitureHit hit, CrossKind kind)
+        {
+            m_CrossKind = kind;
+            m_LastCrossed = hit.box;
+            m_CrossCooldown = Time.time + 1.2f;
+            Vector3 dir = hit.exit - hit.entry; dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : transform.forward;
+            Vector3 from, to;
+            float peak, dur;
+            switch (kind)
+            {
+                case CrossKind.Jump:
+                    // Salta desde un poco antes del mueble hasta un poco después
+                    from = hit.entry - dir * 0.35f;
+                    to = hit.exit + dir * 0.35f;
+                    peak = hit.top + 0.3f;
+                    dur = 0.7f + hit.Length * 0.18f;
+                    break;
+                case CrossKind.Under:
+                    from = hit.entry - dir * 0.1f;
+                    to = hit.exit + dir * 0.3f;
+                    peak = 0f;
+                    dur = Mathf.Max(0.8f, Vector3.Distance(from, to) / Mathf.Max(0.2f, CurrentSpeed * 0.8f));
+                    break;
+                default: // Climb
+                    from = hit.entry - dir * 0.15f;
+                    to = hit.exit + dir * 0.25f;
+                    peak = hit.top;
+                    dur = 1.1f + Vector3.Distance(from, to) / Mathf.Max(0.2f, CurrentSpeed * 0.7f);
+                    break;
+            }
+            from.y = transform.position.y; to.y = transform.position.y;
+            m_Crossings++;
+            StartCrossing(from, to, peak, dur);
+        }
+
+        void StartCrossing(Vector3 from, Vector3 to, float peak, float duration)
+        {
+            m_CrossFrom = from; m_CrossTo = to; m_CrossTop = peak;
+            m_CrossT = 0f; m_CrossDur = duration;
+            SetState(State.Crossing);
+        }
+
+        void UpdateCrossing(float dt)
+        {
+            m_CrossT += dt;
+            float t = Mathf.Clamp01(m_CrossT / m_CrossDur);
+            Vector3 p = Vector3.Lerp(m_CrossFrom, m_CrossTo, t);
+            float floor = RoomModel.HasData ? RoomModel.FloorY : m_CrossFrom.y;
+
+            float h;
+            switch (m_CrossKind)
+            {
+                case CrossKind.Climb:
+                {
+                    // Sube por el frente (25 %), cruza por arriba y baja (25 %)
+                    float up = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.25f));
+                    float down = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.75f) / 0.25f));
+                    h = m_CrossTop * (up - down);
+                    break;
+                }
+                case CrossKind.Jump:
+                case CrossKind.Leap:
+                    h = 4f * m_CrossTop * t * (1f - t);
+                    break;
+                default: // Under
+                    h = 0f;
+                    break;
+            }
+            p.y = floor + h;
+            transform.position = p;
+
+            Vector3 dir = m_CrossTo - m_CrossFrom; dir.y = 0f;
+            if (dir.sqrMagnitude > 0.0001f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir.normalized, Vector3.up), dt * 10f);
+
+            if (t >= 1f)
+            {
+                var end = transform.position; end.y = floor;
+                transform.position = end;
+                m_Path.Reset();
+                SetState(State.Walking);
+            }
+        }
+
         void ApplyTint(float flash)
         {
             if (tintRenderers == null) return;
@@ -370,6 +697,7 @@ namespace SGI.World
                 if (tintRenderers[i] == null) continue;
                 m_Mpb.SetColor(BaseColor, Color.Lerp(m_Variant[i], Color.white, flash));
                 m_Mpb.SetVector(ClipPlane, m_Clip);
+                m_Mpb.SetColor(RimColor, m_Traits.rim);
                 tintRenderers[i].SetPropertyBlock(m_Mpb);
             }
             // Ojos y demás piezas: solo el recorte (conservan su color)
@@ -377,6 +705,7 @@ namespace SGI.World
             {
                 m_Mpb.Clear();
                 m_Mpb.SetVector(ClipPlane, m_Clip);
+                m_Mpb.SetColor(RimColor, m_Traits.rim);
                 foreach (var r in m_OtherRenderers) if (r != null) r.SetPropertyBlock(m_Mpb);
             }
         }
