@@ -15,6 +15,8 @@ namespace SGI.Player
         const float PinchOff = 0.045f;  // hay que separarlos más para soltar (evita dobles clics)
         const float HoverGrace = 0.25f; // el botón sigue apuntado un instante aunque el rayo tiemble
         const float RayRadius = 0.02f;  // rayo "gordo": más fácil acertar a botones pequeños
+        const float SnapHandAngle = 30f; // en los paneles de inicio/resultados, el pellizco elige el botón más cercano
+        const float SnapGazeAngle = 22f; //   al rayo de la mano o, si no, a la mirada
 
         static PinchPointer s_Instance;
 
@@ -29,6 +31,7 @@ namespace SGI.Player
         Vector3 m_SmoothDir;
         float m_LostTime;
         Vector3 m_LastHit;
+        bool m_LeftPinching;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -105,6 +108,14 @@ namespace SGI.Player
                 target = m_Hovered;
                 hitPoint = m_LastHit;
             }
+
+            // Paneles de inicio y resultados: aunque el rayo no dé justo en el botón, se elige el más cercano
+            // a donde apunta la mano (o a donde mira el jugador). Así basta con pellizcar hacia el botón.
+            if (target == null && PokePanel.VisiblePanels.Count > 0)
+            {
+                target = SnapTarget(origin, m_SmoothDir, cam.transform, out hitPoint);
+                if (target != null) { m_LostTime = 0f; m_LastHit = hitPoint; }
+            }
             SetHover(target);
 
             // Pellizco con histéresis: un clic al juntar los dedos
@@ -112,6 +123,8 @@ namespace SGI.Player
             bool pinchNow = m_Pinching ? pinch < PinchOff : pinch < PinchOn;
             if (pinchNow && !m_Pinching && target != null) target.Press();
             m_Pinching = pinchNow;
+
+            UpdateLeftHandPinch(det, cam.transform, yaw);
 
             if (target != null)
             {
@@ -123,6 +136,51 @@ namespace SGI.Player
                 m_Dot.localScale = Vector3.one * (m_Pinching ? 0.008f : 0.012f);
             }
             else Hide();
+        }
+
+        /// <summary>
+        /// El botón de un panel visible más cercano (en ángulo) al rayo de la mano; si la mano apunta lejos,
+        /// el más cercano a la mirada. null si ninguno está a menos del ángulo máximo.
+        /// </summary>
+        static MenuButton SnapTarget(Vector3 origin, Vector3 dir, Transform head, out Vector3 point)
+        {
+            MenuButton best = null;
+            float bestScore = float.MaxValue;
+            point = Vector3.zero;
+            var panels = PokePanel.VisiblePanels;
+            for (int i = 0; i < panels.Count; i++)
+            {
+                var buttons = panels[i].Buttons;
+                for (int j = 0; j < buttons.Count; j++)
+                {
+                    var b = buttons[j];
+                    if (b == null || !b.isActiveAndEnabled) continue;
+                    Vector3 pos = b.transform.position;
+                    float hand = Vector3.Angle(dir, pos - origin);
+                    float gaze = Vector3.Angle(head.forward, pos - head.position);
+                    float score = hand <= SnapHandAngle ? hand : (gaze <= SnapGazeAngle ? 100f + gaze : float.MaxValue);
+                    if (score < bestScore) { bestScore = score; best = b; point = pos; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>También se puede pellizcar con la mano izquierda para los paneles de inicio y resultados.</summary>
+        void UpdateLeftHandPinch(GestureDetector det, Transform head, Quaternion yaw)
+        {
+            var l = det.GetState(HandSide.Left);
+            if (l == null || !l.isTracked || PokePanel.VisiblePanels.Count == 0) { m_LeftPinching = false; return; }
+
+            float pinch = l.pinchDistance;
+            bool now = m_LeftPinching ? pinch < PinchOff : pinch < PinchOn;
+            if (now && !m_LeftPinching)
+            {
+                Vector3 shoulder = head.position + yaw * new Vector3(-0.17f, -0.17f, -0.03f);
+                Vector3 origin = l.indexKnuckle;
+                var t = SnapTarget(origin, (origin - shoulder).normalized, head, out _);
+                if (t != null) t.Press();
+            }
+            m_LeftPinching = now;
         }
 
         void SetHover(MenuButton b)

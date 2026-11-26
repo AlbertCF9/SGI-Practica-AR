@@ -28,8 +28,13 @@ namespace SGI.Player
         /// <summary>Paneles a la vista (inicio, resultados): mientras haya alguno, los poderes no disparan.</summary>
         public static int VisibleCount { get; private set; }
 
-        void OnEnable() => VisibleCount++;
-        void OnDisable() => VisibleCount = Mathf.Max(0, VisibleCount - 1);
+        static readonly List<PokePanel> s_Visible = new List<PokePanel>();
+        /// <summary>Paneles a la vista ahora mismo (para que el pellizco elija entre sus botones).</summary>
+        public static IReadOnlyList<PokePanel> VisiblePanels => s_Visible;
+        public IReadOnlyList<MenuButton> Buttons => m_Buttons;
+
+        void OnEnable() { VisibleCount++; s_Visible.Add(this); }
+        void OnDisable() { VisibleCount = Mathf.Max(0, VisibleCount - 1); s_Visible.Remove(this); }
 
         public static PokePanel Create(string name, Transform parent, Material panelMat, Material buttonMat, float width, float height)
         {
@@ -107,11 +112,13 @@ namespace SGI.Player
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
 
-            // Solo se recoloca si el jugador ha girado mucho (para que no "persiga" la vista)
+            // Solo se recoloca si el jugador ha girado mucho o se ha alejado (para que no "persiga" la vista)
             if (!snap && m_Placed)
             {
                 Vector3 toPanel = Vector3.ProjectOnPlane(transform.position - cam.transform.position, Vector3.up);
-                if (Vector3.Angle(fwd, toPanel) < 45f) return;
+                bool turned = Vector3.Angle(fwd, toPanel) >= 45f;
+                bool far = toPanel.magnitude > m_Distance + 0.5f;
+                if (!turned && !far) return;
             }
 
             Vector3 target = cam.transform.position + fwd * m_Distance - Vector3.up * 0.1f;
