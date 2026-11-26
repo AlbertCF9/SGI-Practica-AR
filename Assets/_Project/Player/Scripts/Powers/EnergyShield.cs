@@ -90,6 +90,11 @@ namespace SGI.Player
             BlockedHits++;
             m_HitFlash = 1f;
             ProceduralSfx.Play(ProceduralSfx.Impact, m_Visual.position, 0.5f);
+            ProceduralSfx.Play(ProceduralSfx.Ding, m_Visual.position, 0.4f, 0.7f); // "clang" metálico
+            // Aviso claro de que el escudo ha parado el golpe, entre el jugador y el atacante
+            var hud = GameHud.Instance;
+            if (hud != null)
+                hud.ShowPopup(PlayerRef.Head.position + fwd * 0.7f + Vector3.up * 0.05f, "¡BLOQUEADO!", new Color(0.5f, 0.95f, 1f), 1.3f);
             return info;
         }
 
@@ -121,16 +126,23 @@ namespace SGI.Player
         bool IsShieldPose(HandState L, HandState R, Transform head)
         {
             if (L == null || R == null || !L.isTracked || !R.isTracked) return false;
-            if (detector.GetPose(HandSide.Left) == HandPose.Fist || detector.GetPose(HandSide.Right) == HandPose.Fist) return false;
+            // Puños cerrados y brazos cruzados delante del pecho (como un boxeador que se cubre).
+            // En el editor también vale con las manos abiertas (el simulador cruza los brazos con la tecla G).
+            bool fists = detector.GetPose(HandSide.Left) == HandPose.Fist && detector.GetPose(HandSide.Right) == HandPose.Fist;
+            if (!fists && !Application.isEditor) return false;
 
             Vector3 l = head.InverseTransformPoint(L.palmPosition);
             Vector3 r = head.InverseTransformPoint(R.palmPosition);
-            bool crossed = l.x > r.x;                                   // brazos cruzados
-            bool inFront = l.z > minForward && r.z > minForward;
-            bool close = Vector3.Distance(L.palmPosition, R.palmPosition) < maxHandsDistance;
+            // Más permisivo que en el editor: en las gafas cuesta cruzar los brazos con las palmas bien hacia fuera.
+            // Vale con cruzar las muñecas (o casi: hasta 2 cm sin cruzar) por delante del pecho.
+            Vector3 lw = head.InverseTransformPoint(L.wristPosition);
+            Vector3 rw = head.InverseTransformPoint(R.wristPosition);
+            bool crossed = l.x > r.x - 0.02f || lw.x > rw.x;            // brazos cruzados
+            bool inFront = l.z > minForward * 0.7f && r.z > minForward * 0.7f;
+            bool close = Vector3.Distance(L.palmPosition, R.palmPosition) < Mathf.Max(maxHandsDistance, 0.5f);
             float sens = GameSettings.Instance.gestureSensitivity;
-            float dotMin = palmsOutDot - sens * 0.3f;
-            bool palmsOut = Vector3.Dot(L.palmNormal, head.forward) > dotMin && Vector3.Dot(R.palmNormal, head.forward) > dotMin;
+            float dotMin = Mathf.Min(palmsOutDot, -0.25f) - sens * 0.3f;
+            bool palmsOut = fists || (Vector3.Dot(L.palmNormal, head.forward) > dotMin && Vector3.Dot(R.palmNormal, head.forward) > dotMin);
             return crossed && inFront && close && palmsOut;
         }
 
@@ -140,7 +152,16 @@ namespace SGI.Player
             m_ActiveTime = 0f;
             m_Appear = 0f;
             m_Visual.gameObject.SetActive(true);
-            ProceduralSfx.Play(ProceduralSfx.Respawn, m_Visual.position, 0.3f);
+            m_HitFlash = 1f; // destello al aparecer: que se note que el escudo está puesto
+            var hud = GameHud.Instance;
+            var cam = Camera.main;
+            if (hud != null && cam != null)
+            {
+                Vector3 f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+                hud.ShowPopup(cam.transform.position + f * 0.8f + Vector3.up * 0.15f, "ESCUDO", new Color(0.5f, 0.95f, 1f), 1.2f);
+            }
+            ProceduralSfx.Play(ProceduralSfx.Respawn, m_Visual.position, 0.45f);
+            ProceduralSfx.Play(ProceduralSfx.Hum, m_Visual.position, 0.25f, 1.6f);
         }
 
         void Deactivate()
@@ -169,7 +190,9 @@ namespace SGI.Player
 
             Color c = GameSettings.Instance.energyColor;
             float fade = IsActive && m_ActiveTime > maxDuration - 1f ? 0.5f + 0.5f * Mathf.Sin(Time.time * 25f) : 1f; // parpadea al final
-            float alpha = (0.22f + m_HitFlash * 0.78f) * m_Appear * fade; // tenue; brilla al recibir un golpe
+            // Más visible en las gafas (sobre el passthrough lo tenue no se ve), con un brillo que respira
+            float breath = 0.06f * Mathf.Sin(Time.time * 4f);
+            float alpha = (0.4f + breath + m_HitFlash * 0.6f) * m_Appear * fade;
             m_Mpb.SetColor(BaseColor, new Color(c.r, c.g, c.b, alpha));
             m_Renderer.SetPropertyBlock(m_Mpb);
         }

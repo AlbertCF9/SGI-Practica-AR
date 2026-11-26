@@ -17,6 +17,12 @@ namespace SGI.World
         [SerializeField] Transform armR;
         [SerializeField] Transform legL;
         [SerializeField] Transform legR;
+        // Articulaciones del modelo detallado (opcionales: si faltan, se ignoran)
+        [SerializeField] Transform forearmL;
+        [SerializeField] Transform forearmR;
+        [SerializeField] Transform shinL;
+        [SerializeField] Transform shinR;
+        [SerializeField] Transform jaw;
 
         [SerializeField] float walkCycleSpeed = 5.5f;   // rad/s a velocidad 1
         [SerializeField] float legSwing = 30f;
@@ -102,6 +108,77 @@ namespace SGI.World
                 case Zombie.State.Hiding: PoseHiding(dt); break;
                 case Zombie.State.Dying: PoseDying(m_Zombie.DeathProgress); break;
             }
+            PoseJoints(st);
+        }
+
+        // ------------------------------------------------------------------ codos, rodillas y mandíbula
+
+        /// <summary>
+        /// Rodillas que se doblan al adelantar la pierna, codos algo flexionados que se mueven con el paso y
+        /// mandíbula que se abre y se cierra (más al atacar). Rodilla positiva = la espinilla va hacia atrás;
+        /// codo negativo = el antebrazo sube hacia delante; mandíbula positiva = se abre.
+        /// </summary>
+        void PoseJoints(Zombie.State st)
+        {
+            float s = Mathf.Sin(m_Phase), c = Mathf.Cos(m_Phase);
+            float move = Mathf.Clamp01(m_MoveSpeed / 0.25f);
+            float kneeL = 8f, kneeR = 8f, elbowL = -18f, elbowR = -18f;
+            float jawOpen = 10f + 8f * (0.5f + 0.5f * Mathf.Sin(m_Phase * 0.37f + m_HeadTilt));
+
+            bool crawling = m_Zombie.IsCrawler || (st == Zombie.State.Crossing && m_Zombie.Cross == CrossKind.Under);
+            switch (st)
+            {
+                case Zombie.State.Rising:
+                {
+                    float t = m_Zombie.RiseProgress, e = 1f - (1f - t) * (1f - t);
+                    kneeL = kneeR = Mathf.Lerp(80f, 8f, e);
+                    elbowL = elbowR = Mathf.Lerp(-70f, -18f, e);
+                    jawOpen = 24f;
+                    break;
+                }
+                case Zombie.State.Walking:
+                case Zombie.State.Emerging:
+                    if (crawling) { elbowL = -45f + s * 30f; elbowR = -45f - s * 30f; jawOpen = 16f; break; }
+                    // La rodilla se dobla mientras la pierna va hacia delante (fase de balanceo)
+                    kneeL = 8f + 45f * Mathf.Max(0f, -c) * move;
+                    kneeR = 8f + 45f * Mathf.Max(0f, c) * move;
+                    elbowL = -18f + Mathf.Sin(m_Phase * 0.5f) * 8f;
+                    elbowR = -18f - Mathf.Sin(m_Phase * 0.5f) * 8f;
+                    break;
+                case Zombie.State.Attacking:
+                    if (crawling) { elbowL = -30f + s * 25f; elbowR = -30f - s * 25f; jawOpen = 30f + 10f * Mathf.Abs(Mathf.Sin(m_Phase * 1.3f)); break; }
+                    kneeL = kneeR = 14f;
+                    elbowL = -12f + s * 18f - m_AttackKick * 25f;
+                    elbowR = -12f - s * 18f - m_AttackKick * 25f;
+                    jawOpen = 22f + 14f * Mathf.Abs(Mathf.Sin(m_Phase * 1.3f)) + m_AttackKick * 10f;   // muerde
+                    break;
+                case Zombie.State.Crossing:
+                {
+                    float t = m_Zombie.CrossProgress, tuck = Mathf.Sin(t * Mathf.PI);
+                    if (crawling) { elbowL = -45f + s * 30f; elbowR = -45f - s * 30f; break; }
+                    if (m_Zombie.Cross == CrossKind.Climb) { kneeL = 55f + s * 20f; kneeR = 55f - s * 20f; elbowL = elbowR = -35f; }
+                    else { kneeL = kneeR = 15f + 75f * tuck; elbowL = elbowR = -20f - 40f * tuck; jawOpen = 28f; }
+                    break;
+                }
+                case Zombie.State.Hiding:
+                    if (m_Zombie.HideWaiting) { kneeL = kneeR = 60f; elbowL = elbowR = -75f; jawOpen = 6f; }
+                    else goto case Zombie.State.Walking;
+                    break;
+                case Zombie.State.Dying:
+                {
+                    float fall = Mathf.Clamp01(m_Zombie.DeathProgress / 0.22f);
+                    kneeL = Mathf.Lerp(8f, 30f, fall);
+                    kneeR = Mathf.Lerp(8f, 12f, fall);
+                    elbowL = elbowR = Mathf.Lerp(-18f, -5f, fall);
+                    jawOpen = Mathf.Lerp(15f, 38f, fall);
+                    break;
+                }
+            }
+            Set(shinL, kneeL, 0f);
+            Set(shinR, kneeR, 0f);
+            Set(forearmL, elbowL, 0f);
+            Set(forearmR, elbowR, 0f);
+            Set(jaw, jawOpen, 0f);
         }
 
         // ------------------------------------------------------------------ poses

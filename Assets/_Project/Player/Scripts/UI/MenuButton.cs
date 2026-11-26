@@ -28,6 +28,8 @@ namespace SGI.Player
         bool m_Touching, m_Armed;
 
         public bool Hover { get; set; }
+        /// <summary>Lo apunta el rayo de la mano (PinchPointer).</summary>
+        public bool RayHover { get; set; }
 
         public static MenuButton Create(Transform parent, string name, Vector3 localPos, Vector2 size,
                                         Material material, Font font, int fontSize, float charSize)
@@ -112,7 +114,7 @@ namespace SGI.Player
         {
             if (m_Label != null && getLabel != null) m_Label.text = getLabel();
             m_PressFlash = Mathf.MoveTowards(m_PressFlash, 0f, Time.unscaledDeltaTime * 5f);
-            Color baseC = isSelected != null && isSelected() ? selectedColor : (Hover ? hoverColor : normalColor);
+            Color baseC = isSelected != null && isSelected() ? selectedColor : (Hover || RayHover ? hoverColor : normalColor);
             if (m_Bg != null)
             {
                 m_Mpb.SetColor(BaseColor, Color.Lerp(baseC, pressColor, m_PressFlash));

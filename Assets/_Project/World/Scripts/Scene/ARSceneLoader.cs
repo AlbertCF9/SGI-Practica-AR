@@ -48,13 +48,31 @@ namespace SGI.World
             if (meshManager != null) meshManager.meshesChanged -= OnMeshesChanged;
         }
 
-        /// <summary>Los planos y las cajas de Meta solo llegan si la app tiene el permiso de escena.</summary>
-        static void RequestScenePermission()
+        /// <summary>
+        /// Los planos, las cajas y la malla de Meta solo llegan si la app tiene el permiso de escena. Si se
+        /// concede después de arrancar, los gestores ya habían fallado al empezar: se reinician para cargar la sala.
+        /// </summary>
+        void RequestScenePermission()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission))
-                UnityEngine.Android.Permission.RequestUserPermission(ScenePermission);
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) return;
+            var callbacks = new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted += _ => RestartManagers();
+            UnityEngine.Android.Permission.RequestUserPermission(ScenePermission, callbacks);
 #endif
+        }
+
+        void RestartManagers()
+        {
+            // La oclusión por profundidad también necesita el permiso de escena antes de empezar
+            var occlusion = FindFirstObjectByType<AROcclusionManager>();
+            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, occlusion })
+            {
+                if (b == null) continue;
+                b.enabled = false;
+                b.enabled = true;
+            }
+            Debug.Log("[SGI] Permiso de escena concedido: cargando la sala.");
         }
 
         // ------------------------------------------------------------------ planos

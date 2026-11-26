@@ -25,6 +25,8 @@ namespace SGI.EditorTools
         {
             "MetaQuestFeature",              // Meta Quest Support
             "ARSessionFeature",              // Meta Quest: Session
+            // Sin capas de composición no se crea la capa de passthrough (la sala se ve negra en las gafas)
+            "OpenXRCompositionLayersFeature",
             "ARCameraFeature",               // Meta Quest: Camera (Passthrough)
             "ARPlaneFeature",                // Meta Quest: Planes
             "ARBoundingBoxFeature",          // Meta Quest: Bounding Boxes
@@ -62,6 +64,7 @@ namespace SGI.EditorTools
             SetupLayers(log);
             SetupOpenXR(BuildTargetGroup.Android, AndroidFeatures, log);
             SetupOpenXR(BuildTargetGroup.Standalone, StandaloneFeatures, log);
+            DisableStandaloneXRAutoStart(log);
             SetupAndroid(log);
             SetupRendering(log);
             EnsureGameSettings(log);
@@ -118,8 +121,30 @@ namespace SGI.EditorTools
                 if (!found.Contains(w)) log.AppendLine($"  · No encontrada: {w}");
         }
 
+        /// <summary>
+        /// En Windows (Play en el editor) XR no arranca solo: con el casco conectado por Link, Unity 6.5 se
+        /// cerraba al iniciar la sesión de OpenXR, y por Link no hay passthrough ni datos de la sala. Así Play
+        /// usa siempre el simulador de manos; el juego real se prueba con la build de Android en el casco.
+        /// </summary>
+        static void DisableStandaloneXRAutoStart(System.Text.StringBuilder log)
+        {
+            var general = UnityEditor.XR.Management.XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Standalone);
+            if (general == null) return;
+            if (general.InitManagerOnStart)
+            {
+                general.InitManagerOnStart = false;
+                EditorUtility.SetDirty(general);
+            }
+            log.AppendLine("XR en Windows: no arranca al pulsar Play (se usa el simulador).");
+        }
+
         static void SetupAndroid(System.Text.StringBuilder log)
         {
+            // Identificador propio: con el de la plantilla de Unity (com.UnityTechnologies.com.unity.template.urpblank)
+            // Horizon OS marca la app como "no fiable" y le niega la sala (ERROR_PACKAGE_UNTRUSTED).
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.upc.sgi.aulazero");
+            PlayerSettings.companyName = "UPC SGI";
+            PlayerSettings.productName = "Aula Zero";
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             if (PlayerSettings.Android.minSdkVersion < AndroidSdkVersions.AndroidApiLevel32)

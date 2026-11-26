@@ -130,6 +130,8 @@ namespace SGI.Player
                 get = () => S.aimAssist, set = v => { S.aimAssist = v; Changed(); } });
             poderes.rows.Add(new StepRow { label = "Sensibilidad gestos", min = 0, max = 1, step = 0.1f,
                 get = () => S.gestureSensitivity, set = v => { S.gestureSensitivity = v; Changed(); }, format = v => $"{v * 100:0} %" });
+            poderes.rows.Add(new ToggleRow { label = "Disparo con pulgar",
+                get = () => S.quickShotThumbTrigger, set = v => { S.quickShotThumbTrigger = v; Changed(); } });
             poderes.rows.Add(new ToggleRow { label = "Disparo automático",
                 get = () => S.quickShotAutoFire, set = v => { S.quickShotAutoFire = v; Changed(); } });
             poderes.rows.Add(new CycleRow { label = "Carga del definitivo", options = new[] { "Tiempo", "Eliminaciones", "Mixta" },
@@ -203,8 +205,14 @@ namespace SGI.Player
         void SetPaused(bool paused)
         {
             m_Paused = paused;
-            Time.timeScale = paused ? 0f : 1f;
+            ApplyTimeScale();
         }
+
+        /// <summary>Hay algún menú de muñeca abierto (los poderes no disparan mientras tanto).</summary>
+        public static bool AnyOpen { get; private set; }
+
+        // Con el menú abierto el juego se detiene: los zombis no se mueven ni atacan mientras se eligen opciones
+        void ApplyTimeScale() => Time.timeScale = m_Paused || IsOpen ? 0f : 1f;
 
         void Restart()
         {
@@ -381,6 +389,8 @@ namespace SGI.Player
         {
             if (!force && open == IsOpen) return;
             IsOpen = open;
+            AnyOpen = open;
+            ApplyTimeScale();
             if (m_Panel != null) m_Panel.gameObject.SetActive(open);
             if (open) PlaceAtHand(snap: true);
             else Pinned = false;

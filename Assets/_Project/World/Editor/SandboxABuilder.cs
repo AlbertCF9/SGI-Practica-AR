@@ -174,43 +174,37 @@ namespace SGI.EditorTools
             var rig = new GameObject("Rig").transform;
             rig.SetParent(model.transform, false);
 
-            // Piernas (pivote en la cadera)
-            var legL = Pivot("LegL", rig, new Vector3(-0.1f, 0.8f, 0f));
-            var legR = Pivot("LegR", rig, new Vector3(0.1f, 0.8f, 0f));
-            Part(PrimitiveType.Capsule, "Mesh", legL, new Vector3(0f, -0.38f, 0f), new Vector3(0.16f, 0.38f, 0.16f), cloth);
-            Part(PrimitiveType.Capsule, "Mesh", legR, new Vector3(0f, -0.38f, 0f), new Vector3(0.16f, 0.38f, 0.16f), cloth);
-
-            // Tronco (pivote en la cintura)
-            var torso = Pivot("Torso", rig, new Vector3(0f, 0.8f, 0f));
-            Part(PrimitiveType.Cube, "Mesh", torso, new Vector3(0f, 0.28f, 0f), new Vector3(0.36f, 0.56f, 0.2f), cloth);
-
-            // Cabeza y brazos cuelgan del tronco
-            var head = Pivot("Head", torso, new Vector3(0f, 0.58f, 0f));
-            var headMesh = Part(PrimitiveType.Sphere, "Mesh", head, new Vector3(0f, 0.12f, 0f), new Vector3(0.26f, 0.28f, 0.26f), skin);
-            // Ojos rojos brillantes (se ven bien sobre el passthrough y dan expresión)
-            Part(PrimitiveType.Sphere, "EyeL", head, new Vector3(-0.055f, 0.15f, 0.118f), new Vector3(0.05f, 0.035f, 0.03f), eyes);
-            Part(PrimitiveType.Sphere, "EyeR", head, new Vector3(0.055f, 0.15f, 0.118f), new Vector3(0.05f, 0.035f, 0.03f), eyes);
-            var armL = Pivot("ArmL", torso, new Vector3(-0.25f, 0.5f, 0f));
-            var armR = Pivot("ArmR", torso, new Vector3(0.25f, 0.5f, 0f));
-            var armLMesh = Part(PrimitiveType.Capsule, "Mesh", armL, new Vector3(0f, -0.28f, 0f), new Vector3(0.1f, 0.3f, 0.1f), skin);
-            var armRMesh = Part(PrimitiveType.Capsule, "Mesh", armR, new Vector3(0f, -0.28f, 0f), new Vector3(0.1f, 0.3f, 0.1f), skin);
+            // Modelo detallado (manos, pies, dientes, ropa rota, heridas): ver ZombieModelBuilder
+            var m = ZombieModelBuilder.Build(rig, skin, eyes);
 
             var zombie = root.AddComponent<Zombie>();      // añade también el ZombieAnimator (RequireComponent)
             var anim = root.GetComponent<ZombieAnimator>();
             Set(anim, "rig", rig);
-            Set(anim, "torso", torso);
-            Set(anim, "head", head);
-            Set(anim, "armL", armL);
-            Set(anim, "armR", armR);
-            Set(anim, "legL", legL);
-            Set(anim, "legR", legR);
+            Set(anim, "torso", m.torso);
+            Set(anim, "head", m.head);
+            Set(anim, "armL", m.armL);
+            Set(anim, "armR", m.armR);
+            Set(anim, "legL", m.legL);
+            Set(anim, "legR", m.legR);
+            Set(anim, "forearmL", m.forearmL);
+            Set(anim, "forearmR", m.forearmR);
+            Set(anim, "shinL", m.shinL);
+            Set(anim, "shinR", m.shinR);
+            Set(anim, "jaw", m.jaw);
+
+            var look = root.AddComponent<ZombieLook>();
+            Set(look, "headFilter", m.headFilter);
+            SetArray(look, "heads", m.heads);
+            Set(look, "torsoFilter", m.torsoFilter);
+            SetArray(look, "torsos", m.torsos);
+            Set(look, "armL", m.armL);
+            Set(look, "armR", m.armR);
+            Set(look, "shinL", m.shinL);
+            Set(look, "shinR", m.shinR);
+            Set(look, "torsoMesh", m.torsoMesh);
 
             Set(zombie, "model", model.transform);
-            SetArray(zombie, "tintRenderers", new Object[]
-            {
-                headMesh.GetComponent<Renderer>(), armLMesh.GetComponent<Renderer>(), armRMesh.GetComponent<Renderer>(),
-                torso.GetChild(0).GetComponent<Renderer>(), legL.GetChild(0).GetComponent<Renderer>(), legR.GetChild(0).GetComponent<Renderer>(),
-            });
+            SetArray(zombie, "tintRenderers", m.bodyRenderers.ToArray());
 
             SetLayer(root, Layers.Zombie);
             return SavePrefab(root, "P_Zombie").GetComponent<Zombie>();

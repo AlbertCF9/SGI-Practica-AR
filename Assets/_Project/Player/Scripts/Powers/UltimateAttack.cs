@@ -241,8 +241,17 @@ namespace SGI.Player
             UpdateBar(cam.transform, s.energyColor);
         }
 
+        EnergyShield m_Shield;
+
+        /// <summary>Con los puños cruzados del escudo no se carga el definitivo (los dos usan el puño).</summary>
+        bool ShieldUp()
+        {
+            if (m_Shield == null) m_Shield = FindFirstObjectByType<EnergyShield>();
+            return m_Shield != null && m_Shield.IsActive;
+        }
+
         bool IsGatherPose(HandSide side) =>
-            detector.GetPose(side) == HandPose.Fist && detector.IsPalmUp(side);
+            detector.GetPose(side) == HandPose.Fist && detector.IsPalmUp(side) && !ShieldUp();
 
         bool IsOpenHand(HandSide side)
         {

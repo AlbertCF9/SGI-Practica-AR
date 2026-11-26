@@ -51,3 +51,8 @@ desktop.ini
 
 # Archivos temporales de Office (documento abierto)
 ~$*
+
+# --- Restos de builds de Android (no se suben) ---
+/.utmp/
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/

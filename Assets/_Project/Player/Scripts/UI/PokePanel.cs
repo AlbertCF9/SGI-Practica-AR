@@ -25,6 +25,12 @@ namespace SGI.Player
 
         public bool Visible => gameObject.activeSelf;
 
+        /// <summary>Paneles a la vista (inicio, resultados): mientras haya alguno, los poderes no disparan.</summary>
+        public static int VisibleCount { get; private set; }
+
+        void OnEnable() => VisibleCount++;
+        void OnDisable() => VisibleCount = Mathf.Max(0, VisibleCount - 1);
+
         public static PokePanel Create(string name, Transform parent, Material panelMat, Material buttonMat, float width, float height)
         {
             var go = new GameObject(name);

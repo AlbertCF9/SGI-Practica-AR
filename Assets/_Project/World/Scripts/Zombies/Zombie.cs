@@ -58,6 +58,9 @@ namespace SGI.World
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int ClipPlane = Shader.PropertyToID("_ClipPlane");
         static readonly int RimColor = Shader.PropertyToID("_RimColor");
+        static readonly int ClothColor = Shader.PropertyToID("_ClothColor");
+        static readonly int PantsColor = Shader.PropertyToID("_PantsColor");
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly Vector4 NoClip = new Vector4(0f, 0f, 0f, 1f);
 
         public bool IsAlive => m_State != State.Dying && m_State != State.Dead;
@@ -80,6 +83,15 @@ namespace SGI.World
         float m_Health, m_StateTime, m_Flash, m_AttackTimer;
         Vector3 m_DeathDir;
         ZombieAnimator m_Anim;
+        ZombieLook m_Look;
+        Color m_Cloth = new Color(0.28f, 0.22f, 0.2f), m_Pants = new Color(0.17f, 0.18f, 0.22f);
+
+        // Pantalones: vaqueros, marrones, grises y verdes apagados
+        static readonly Color[] PantsPalette =
+        {
+            new Color(0.16f, 0.2f, 0.32f), new Color(0.12f, 0.14f, 0.2f), new Color(0.26f, 0.21f, 0.15f),
+            new Color(0.2f, 0.2f, 0.2f), new Color(0.2f, 0.22f, 0.15f), new Color(0.3f, 0.28f, 0.24f),
+        };
         readonly NavPathFollower m_Path = new NavPathFollower();
         Vector4 m_Clip = new Vector4(0f, 0f, 0f, 1f);
         Vector3 m_EmergeDir;
@@ -175,6 +187,7 @@ namespace SGI.World
         void Awake()
         {
             m_Anim = GetComponent<ZombieAnimator>();
+            m_Look = GetComponent<ZombieLook>();
             m_Mpb = new MaterialPropertyBlock();
             m_BaseColors = new Color[tintRenderers != null ? tintRenderers.Length : 0];
             for (int i = 0; i < m_BaseColors.Length; i++)
@@ -210,6 +223,10 @@ namespace SGI.World
                     : new Color(b.r * skinShade, b.g * skinShade * skinGreen, b.b * skinShade, b.a);
                 m_Variant[i].a = b.a;
             }
+            // Ropa más clara que la piel en brillo para que se distingan bien sobre el passthrough
+            m_Cloth = cloth * UnityEngine.Random.Range(1.4f, 1.8f);
+            m_Pants = PantsPalette[UnityEngine.Random.Range(0, PantsPalette.Length)] * UnityEngine.Random.Range(1.2f, 1.5f);
+            if (m_Look != null) m_Look.Randomize();
             m_SpeedVariation = UnityEngine.Random.Range(0.9f, 1.12f);
             m_TintDirty = true;
         }
@@ -257,6 +274,7 @@ namespace SGI.World
             if (type == ZombieTypes.None || type == ZombieTypes.All) type = ZombieTypes.Walker;
             m_Type = type;
             m_Traits = ZombieTraits.For(type);
+            if (m_Look != null) m_Look.ApplyType(type);
             m_MaxHealth = maxHealth * m_Traits.health * m_HealthMul;
             m_Health = m_MaxHealth;
             ConfigureCapsule();
@@ -734,6 +752,9 @@ namespace SGI.World
             {
                 if (tintRenderers[i] == null) continue;
                 m_Mpb.SetColor(BaseColor, Color.Lerp(m_Variant[i], Color.white, flash));
+                m_Mpb.SetColor(ClothColor, m_Cloth);
+                m_Mpb.SetColor(PantsColor, m_Pants);
+                m_Mpb.SetFloat(FlashId, flash);
                 m_Mpb.SetVector(ClipPlane, m_Clip);
                 m_Mpb.SetColor(RimColor, m_Traits.rim);
                 tintRenderers[i].SetPropertyBlock(m_Mpb);

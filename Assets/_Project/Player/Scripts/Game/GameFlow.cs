@@ -56,11 +56,16 @@ namespace SGI.Player
             ShowStart();
         }
 
-        void OnEnable() => GameEvents.PlayerDied += OnPlayerDied;
+        void OnEnable()
+        {
+            GameEvents.PlayerDied += OnPlayerDied;
+            GameEvents.PlayerRespawned += OnPlayerRespawned;
+        }
 
         void OnDisable()
         {
             GameEvents.PlayerDied -= OnPlayerDied;
+            GameEvents.PlayerRespawned -= OnPlayerRespawned;
             if (m_Director != null) { m_Director.GameStarted -= OnGameStarted; m_Director.GameStopped -= OnGameStopped; }
         }
 
@@ -154,8 +159,24 @@ namespace SGI.Player
         {
             HookDirector();
             if (Current != Phase.Playing || m_Director == null || !m_Director.Running) return;
-            if (m_Director.Mode != GameMode.Waves) return; // modo libre: se reaparece solo
-            EndGame();
+            if (m_Director.Mode == GameMode.Waves) { EndGame(); return; }
+
+            // Modo libre: desaparecen los zombis y las manchas, y al reaparecer la partida empieza de nuevo
+            m_EndingGame = true;           // que OnGameStopped no vuelva al panel de inicio
+            m_Director.StopGame();         // elimina a los zombis
+            m_EndingGame = false;
+            if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
+            m_RestartOnRespawn = true;
+        }
+
+        bool m_RestartOnRespawn;
+
+        void OnPlayerRespawned()
+        {
+            if (!m_RestartOnRespawn) return;
+            m_RestartOnRespawn = false;
+            HookDirector();
+            if (Current == Phase.Playing && m_Director != null && !m_Director.Running) m_Director.StartGame();
         }
 
         void EndGame()
@@ -200,7 +221,13 @@ namespace SGI.Player
         void UpdateRoomStatus()
         {
             if (m_RoomText == null) return;
-            if (RoomModel.HasData)
+            if (FallbackRoom.IsActive)
+            {
+                m_RoomText.text = $"Midiendo la sala con el sensor: {FallbackRoom.MeasuredWalls}/4 paredes, {FallbackRoom.FurnitureFound} muebles\n" +
+                                  "Mira despacio a las paredes, al suelo y a los muebles antes de empezar.";
+                m_RoomText.color = new Color(1f, 0.85f, 0.4f);
+            }
+            else if (RoomModel.HasData)
             {
                 int surfaces = RoomModel.Surfaces.Count, furniture = 0;
                 foreach (var _ in RoomModel.Furniture()) furniture++;
