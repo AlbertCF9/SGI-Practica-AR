@@ -20,6 +20,9 @@ GameObject:
   - component: {fileID: 2240579156540953035}
   - component: {fileID: 2981613928521798593}
   - component: {fileID: 6406739961725663661}
+  - component: {fileID: 2800630382312472183}
+  - component: {fileID: 3968430712727631583}
+  - component: {fileID: 7730212136507094242}
   - component: {fileID: 4951360998745591564}
   m_Layer: 0
   m_Name: P_PlayerSystems
@@ -250,6 +253,54 @@ MonoBehaviour:
   maxZombiesStep: 1
   levelsPerPortal: 2
   announceSeconds: 2.5
+--- !u!114 &2800630382312472183
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c799981291514dc43bb6ae985a4e2a0c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.ScoreKeeper
+  pointsPerKill: 100
+  comboWindow: 3
+  maxCombo: 5
+--- !u!114 &3968430712727631583
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ae10a55a84e2c84a9f4d8067cf749eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.GameHud
+  barMaterial: {fileID: 2100000, guid: ccc3451c39ff44b41844e6a34eb5172d, type: 2}
+  distance: 1.5
+  heightOffset: 0.36
+  followSpeed: 3
+  offscreenAngle: 32
+  warningSeconds: 3.2
+--- !u!114 &7730212136507094242
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7335450704125446037}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e4c3f55def482d44b3a3b15c040ff40, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SGI.Player.GameFlow
+  panelMaterial: {fileID: 2100000, guid: a498ce190c97f654eb045b786588e34a, type: 2}
+  buttonMaterial: {fileID: 2100000, guid: 98baeffd9040b9743a9b170b902b00d4, type: 2}
+  roomWait: 4
 --- !u!114 &4951360998745591564
 MonoBehaviour:
   m_ObjectHideFlags: 0

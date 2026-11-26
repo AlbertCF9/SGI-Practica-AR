@@ -178,7 +178,7 @@ namespace SGI.EditorTools
                     {
                         Check("El menú se abre al mirar la palma", menu.IsOpen);
                         // Pulsar todos los botones visibles una vez (tabs incluidas) para buscar errores
-                        foreach (var b in Object.FindObjectsByType<MenuButton>(FindObjectsSortMode.None)) b.Press();
+                        foreach (var b in menu.transform.Find("WristMenuPanel").GetComponentsInChildren<MenuButton>(true)) b.Press(); // solo los del menú
                         Next();
                     }
                     break;

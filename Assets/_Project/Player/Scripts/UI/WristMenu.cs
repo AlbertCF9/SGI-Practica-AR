@@ -67,7 +67,7 @@ namespace SGI.Player
 
         void Start()
         {
-            m_Font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            m_Font = UiText.Font;
             DefinePages();
             BuildPanel();
             SetOpen(false, force: true);
@@ -89,6 +89,8 @@ namespace SGI.Player
                 get = () => S.waveDuration, set = v => { S.waveDuration = v; Changed(); }, format = v => $"{v:0} s" });
             modo.rows.Add(new StepRow { label = "Descanso", min = 5, max = 30, step = 5,
                 get = () => S.waveBreak, set = v => { S.waveBreak = v; Changed(); }, format = v => $"{v:0} s" });
+            modo.rows.Add(new StepRow { label = "Volumen", min = 0f, max = 1f, step = 0.1f,
+                get = () => S.sfxVolume, set = v => { S.sfxVolume = v; Changed(); }, format = v => $"{v * 100:0} %" });
             modo.rows.Add(new StepRow { label = "Dificultad inicial", min = 1, max = 10, step = 1,
                 get = () => S.startDifficulty, set = v => { S.startDifficulty = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
 
@@ -459,7 +461,7 @@ namespace SGI.Player
             if (Physics.Raycast(ray, out RaycastHit hit, 5f, mask, QueryTriggerInteraction.Collide))
             {
                 var b = hit.collider.GetComponent<MenuButton>();
-                if (b != null) b.Press();
+                if (b != null && m_Buttons.Contains(b)) b.Press(); // solo los botones de este menú
             }
         }
     }

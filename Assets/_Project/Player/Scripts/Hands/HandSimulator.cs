@@ -51,7 +51,7 @@ namespace SGI.Player
             if (!XRSettings.isDeviceActive)
                 MoveCamera(cam.transform, kb, mouse);
 
-            if (kb != null)
+            if (kb != null && !kb.shiftKey.isPressed) // Mayús + número = teclas de zombis de A
             {
                 if (kb.digit1Key.wasPressedThisFrame) RightPose = SimPose.FingerGun;
                 if (kb.digit2Key.wasPressedThisFrame) RightPose = SimPose.Fist;
@@ -135,9 +135,11 @@ namespace SGI.Player
 
         void MoveCamera(Transform cam, Keyboard kb, Mouse mouse)
         {
+            // Rotación y movimiento relativos al padre (Camera Offset), como unas gafas reales:
+            // si se gira o se mueve el XR Origin, la vista gira con él.
             if (!m_AnglesInit)
             {
-                var e = cam.eulerAngles;
+                var e = cam.localEulerAngles;
                 m_Yaw = e.y; m_Pitch = e.x > 180 ? e.x - 360 : e.x;
                 m_AnglesInit = true;
             }
@@ -147,7 +149,7 @@ namespace SGI.Player
                 m_Yaw += d.x;
                 m_Pitch = Mathf.Clamp(m_Pitch - d.y, -80f, 80f);
             }
-            cam.rotation = Quaternion.Euler(m_Pitch, m_Yaw, 0f);
+            cam.localRotation = Quaternion.Euler(m_Pitch, m_Yaw, 0f);
 
             if (kb == null) return;
             Vector3 move = Vector3.zero;
@@ -158,7 +160,7 @@ namespace SGI.Player
             if (move != Vector3.zero)
             {
                 Vector3 flat = Quaternion.Euler(0f, m_Yaw, 0f) * move.normalized;
-                cam.position += flat * moveSpeed * Time.deltaTime;
+                cam.localPosition += flat * moveSpeed * Time.deltaTime;
             }
         }
 

@@ -73,6 +73,10 @@ namespace SGI.Shared
         public float playerRegenDelay = 4f;
         public float respawnSeconds = 3f;
 
+        [Header("Sonido")]
+        [Tooltip("Volumen general de los efectos (0-1). Se aplica a AudioListener.volume.")]
+        [Range(0f, 1f)] public float sfxVolume = 0.6f;
+
         [Header("Depuración")]
         public bool showHandDebug = false;
         public bool showSceneDebug = false;

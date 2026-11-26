@@ -28,6 +28,10 @@ namespace SGI.Player
         readonly float[] m_MuzzlePulse = new float[2];
         MaterialPropertyBlock m_Mpb;
 
+        /// <summary>Disparos y aciertos desde que empezó la escena (la puntuación calcula la precisión).</summary>
+        public int ShotsFired { get; private set; }
+        public int ShotsHit { get; private set; }
+
         /// <summary>Se dispara al lanzar una bola (mano, origen, dirección). Útil para estadísticas y HUD.</summary>
         public event System.Action<HandSide, Vector3, Vector3> Fired;
 
@@ -127,19 +131,22 @@ namespace SGI.Player
 
             var bolt = m_Bolts.Get(origin, Quaternion.LookRotation(dir));
             bolt.Launch(dir, settings.quickShotSpeed, settings.quickShotDamage, settings.energyColor, OnBoltFinished);
-            ProceduralSfx.Play(ProceduralSfx.Zap, origin, 0.6f);
+            ProceduralSfx.Play(ProceduralSfx.Zap, origin, 0.35f, Random.Range(0.94f, 1.08f)); // un poco distinto cada vez
+            ShotsFired++;
             Fired?.Invoke(side, origin, dir);
             return true;
         }
 
         void OnBoltFinished(EnergyBolt bolt, RaycastHit? hit)
         {
+            if (hit.HasValue && hit.Value.collider != null && hit.Value.collider.GetComponentInParent<IDamageable>() != null)
+                ShotsHit++;
             if (hit.HasValue && m_Impacts != null)
             {
                 var h = hit.Value;
                 var fx = m_Impacts.Get(h.point + h.normal * 0.01f, Quaternion.LookRotation(h.normal));
                 fx.Play(bolt.Color, m_Impacts.Release);
-                ProceduralSfx.Play(ProceduralSfx.Impact, h.point, 0.7f);
+                ProceduralSfx.Play(ProceduralSfx.Impact, h.point, 0.4f);
             }
             m_Bolts.Release(bolt);
         }

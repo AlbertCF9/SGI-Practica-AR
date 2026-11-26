@@ -111,7 +111,10 @@ sala y se encoge hasta un 15 % si el suelo mide menos de 12 m². Mínimo 0,9 m.
   para que nunca tape la vista (parámetros `_NearStart`, `_NearEnd`, `_NearMinAlpha` del material).
 - **Contorno tapado (A10)**: cuando un mueble o una pared (la malla oclusora) tapa a un zombi, se dibuja su silueta con el color
   de su tipo (`_OutlineAlpha`). Usa el buffer de plantilla para no pintarse encima del propio zombi.
-- Teclas de prueba: **1** caminante, **2** trepador, **3** saltador, **4** reptante (delante de la cámara, a 3 m).
+- Teclas de prueba: **Mayús + 1** caminante, **Mayús + 2** trepador, **Mayús + 3** saltador, **Mayús + 4** reptante
+  (delante de la cámara, a 3 m). Sin Mayús, 1–4 son las posturas de la mano del simulador de B.
+- `SmokeTestA` pide caminantes explícitamente (`Spawn(pos, ZombieTypes.Walker)`): con tipos al azar, un trepador
+  (60 de vida) no moría con dos disparos y la prueba fallaba en cadena.
 - Los muebles se toman de las cajas de Meta, que son macizas: para el reptante solo cuentan las de tipo mesa, y se supone un
   tablero de 10 cm sobre patas.
 
@@ -127,5 +130,9 @@ Pendiente: A13 (jefe), A14 (rendimiento).
 - **Sin probar en las gafas**: planos, cajas y malla de Meta, el permiso `com.oculus.permission.USE_SCENE` y el
   rendimiento solo se han verificado por compilación y en el editor con la sala falsa.
 - Subirse, saltar, pasar por debajo y esconderse (A8) y los tipos (A9) se han probado solo en la sala falsa del editor.
+- **Movimiento natural (26/11, revisión de B):** `ZombieAnimator` mide la velocidad real y la usa para el ciclo de
+  pasos (sin patinar), funde las posturas al cambiar de estado (~0,1 s) y da a cada zombi una cojera, una
+  inclinación de cabeza y unos brazos propios. `Zombie` avanza a tirones al ritmo del paso (`ZombieAnimator.Gait`),
+  arranca poco a poco al volver a andar y se separa de los demás zombis (`Separate`, radio 0,5 m) al andar y atacar.
 - Los zombis son figuras de primitivas animadas por código; se pueden cambiar por un modelo con animaciones
   manteniendo `Zombie` y los pivotes de `ZombieAnimator`.

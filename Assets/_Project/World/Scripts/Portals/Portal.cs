@@ -124,7 +124,7 @@ namespace SGI.World
             m_Swirl.gameObject.SetActive(true);
             m_Crack.gameObject.SetActive(true);
             m_Light.enabled = true;
-            m_Audio.PlayOneShot(ProceduralSfx.Growl, 1f);
+            m_Audio.PlayOneShot(ProceduralSfx.Growl, 0.65f);
             return true;
         }
 
@@ -197,7 +197,7 @@ namespace SGI.World
             Current = State.Open;
             m_Time = 0f;
             m_Duration = 1.8f; // lo que tarda el zombi en salir
-            m_Audio.PlayOneShot(ProceduralSfx.PortalOpen, 0.9f);
+            m_Audio.PlayOneShot(ProceduralSfx.PortalOpen, 0.55f);
             var cb = m_OnOpen;
             m_OnOpen = null;
             cb?.Invoke(this);

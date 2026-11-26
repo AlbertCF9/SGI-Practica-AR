@@ -236,7 +236,7 @@ namespace SGI.Player
             m_OrbHaloRenderer.SetPropertyBlock(m_Mpb);
 
             m_Hum.transform.position = mid;
-            m_Hum.volume = Mathf.Lerp(0.15f, 0.7f, m_Charge);
+            m_Hum.volume = Mathf.Lerp(0.08f, 0.4f, m_Charge);
             m_Hum.pitch = Mathf.Lerp(0.8f, 2f, m_Charge);
         }
 
@@ -314,7 +314,7 @@ namespace SGI.Player
             m_State = State.Firing;
             m_Charge = 0f;
 
-            ProceduralSfx.Play(ProceduralSfx.Blast, origin, 1f);
+            ProceduralSfx.Play(ProceduralSfx.Blast, origin, 0.6f);
             Fired?.Invoke(origin, dir, charge);
         }
     }

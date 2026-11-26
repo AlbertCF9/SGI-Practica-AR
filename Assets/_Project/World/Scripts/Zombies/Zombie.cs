@@ -139,6 +139,39 @@ namespace SGI.World
             new Color(0.33f, 0.12f, 0.12f), new Color(0.15f, 0.15f, 0.16f), new Color(0.22f, 0.27f, 0.18f),
         };
 
+        // Separación: los zombis activos se apartan un poco entre sí para no quedar superpuestos
+        static readonly System.Collections.Generic.List<Zombie> s_Active = new System.Collections.Generic.List<Zombie>();
+        const float SeparationRadius = 0.5f;
+        static int s_NextSepId;
+        readonly int m_SepId = ++s_NextSepId;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetActiveList() => s_Active.Clear();
+
+        void OnEnable() { if (!s_Active.Contains(this)) s_Active.Add(this); }
+        void OnDisable() => s_Active.Remove(this);
+
+        void Separate(float dt)
+        {
+            Vector3 p = transform.position;
+            Vector3 push = Vector3.zero;
+            float r = SeparationRadius * transform.localScale.x;
+            for (int i = 0; i < s_Active.Count; i++)
+            {
+                var o = s_Active[i];
+                if (o == this || o.m_State == State.Dying || o.m_State == State.Dead) continue;
+                Vector3 d = p - o.transform.position;
+                d.y = 0f;
+                float sq = d.sqrMagnitude;
+                if (sq >= r * r) continue;
+                float dist = Mathf.Sqrt(sq);
+                // Si están exactamente en el mismo punto, se separan hacia un lado fijo según su id
+                Vector3 n = dist > 0.001f ? d / dist : (m_SepId > o.m_SepId ? transform.right : -transform.right);
+                push += n * (1f - dist / r);
+            }
+            if (push.sqrMagnitude > 0f) transform.position += Vector3.ClampMagnitude(push, 1f) * (0.9f * dt);
+        }
+
         void Awake()
         {
             m_Anim = GetComponent<ZombieAnimator>();
@@ -374,10 +407,12 @@ namespace SGI.World
 
                 case State.Walking:
                     UpdateWalking(dt);
+                    if (m_State == State.Walking && !m_Approaching) Separate(dt);
                     break;
 
                 case State.Attacking:
                     UpdateAttacking(dt);
+                    Separate(dt);
                     break;
 
                 case State.Crossing:
@@ -434,7 +469,10 @@ namespace SGI.World
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
                 if (dir.sqrMagnitude < 0.0001f) DistanceToTarget(out dir);
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
-                transform.position += dir * Mathf.Min(CurrentSpeed * dt, dist - stopDistance);
+                // Arranca poco a poco (tras levantarse o atacar) y avanza a tirones, al ritmo de sus pasos
+                float ramp = Mathf.Clamp01(m_StateTime / 0.35f);
+                float gait = IsCrawler ? 1f : m_Anim.Gait;
+                transform.position += dir * Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance);
             }
             else
             {

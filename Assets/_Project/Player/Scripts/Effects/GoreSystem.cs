@@ -109,7 +109,7 @@ namespace SGI.Player
                     ashBurst.transform.position = position;
                     ashBurst.Emit(70);
                 }
-                ProceduralSfx.Play(ProceduralSfx.Ash, position, 0.8f);
+                ProceduralSfx.Play(ProceduralSfx.Ash, position, 0.55f);
                 return;
             }
 
@@ -139,7 +139,7 @@ namespace SGI.Player
                 decals.Spawn(DecalType.Blood, floor.point, floor.normal, Random.Range(0.6f, 0.9f), m_Current.lifetime);
             }
 
-            ProceduralSfx.Play(ProceduralSfx.Splat, position, 0.4f + 0.2f * level);
+            ProceduralSfx.Play(ProceduralSfx.Splat, position, 0.25f + 0.1f * level);
         }
 
         struct PendingSplat

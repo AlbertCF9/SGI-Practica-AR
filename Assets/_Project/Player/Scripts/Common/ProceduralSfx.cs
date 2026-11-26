@@ -11,7 +11,7 @@ namespace SGI.Player
         static AudioClip s_Zap, s_Impact, s_Hurt, s_Death, s_Respawn;
 
         public static AudioClip Zap => s_Zap ??= Make("Zap", 0.16f, (t, d) =>
-            Mathf.Sin(2 * Mathf.PI * Mathf.Lerp(1400f, 300f, t / d) * t) * Env(t, d, 0.005f) * 0.5f);
+            Mathf.Sin(2 * Mathf.PI * Mathf.Lerp(1100f, 260f, t / d) * t) * Env(t, d, 0.006f) * 0.5f);
 
         public static AudioClip Impact => s_Impact ??= Make("Impact", 0.22f, (t, d) =>
             (Random.value * 2f - 1f) * Env(t, d, 0.002f) * Mathf.Exp(-t * 18f) * 0.8f
@@ -69,6 +69,22 @@ namespace SGI.Player
             float saw = 2f * (t * f - Mathf.Floor(t * f + 0.5f));
             return saw * 0.35f * Env(t, d, 0.03f);
         });
+
+        static AudioClip s_Ding, s_GameOver;
+
+        /// <summary>Confirmación de eliminación (B11): campanita corta y brillante.</summary>
+        public static AudioClip Ding => s_Ding ??= Make("Ding", 0.35f, (t, d) =>
+            (Mathf.Sin(2 * Mathf.PI * 1320f * t) * 0.5f + Mathf.Sin(2 * Mathf.PI * 1980f * t) * 0.25f) * Mathf.Exp(-t * 11f));
+
+        /// <summary>Fin de partida: tres notas que bajan.</summary>
+        public static AudioClip GameOver => s_GameOver ??= Make("GameOver", 1.6f, (t, d) =>
+        {
+            float f = t < 0.4f ? 330f : t < 0.8f ? 262f : 196f;
+            return Mathf.Sin(2 * Mathf.PI * f * t) * 0.45f * Env(t, d, 0.02f);
+        });
+
+        public static void Play(AudioClip clip, Vector3 position, float volume, float pitch) =>
+            SfxPool.Play(clip, position, volume, pitch);
 
         public static void Play(AudioClip clip, Vector3 position, float volume = 1f)
         {

@@ -290,7 +290,7 @@ namespace SGI.World
             Instance.m_Manual.Insert(0, new SpawnPoint(p, pose.forward, false, true));
             if (Instance.m_Manual.Count > 6) Instance.m_Manual.RemoveAt(Instance.m_Manual.Count - 1);
             Instance.SyncActive();
-            ProceduralSfx.Play(ProceduralSfx.Click, pose.position, 0.8f);
+            ProceduralSfx.Play(ProceduralSfx.Click, pose.position, 0.5f);
         }
 
         /// <summary>Quita los portales colocados a mano.</summary>

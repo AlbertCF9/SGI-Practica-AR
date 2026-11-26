@@ -25,6 +25,8 @@ namespace SGI.EditorTools
         const string PrefabDir = Root + "/Prefabs";
         const string SceneDir = Root + "/Scenes";
         const string ScenePath = SceneDir + "/Sandbox_B.unity";
+        /// <summary>Cola de dibujo de la interfaz (los textos van en UiQueue + 2, ver UiText).</summary>
+        public const int UiQueue = 3100;
 
         [MenuItem("SGI/B · Montar escena Sandbox_B", priority = 20)]
         public static void BuildFromMenu()
@@ -70,12 +72,13 @@ namespace SGI.EditorTools
             var scorch = Unlit(MatDir + "/M_Scorch.mat", new Color(0.06f, 0.045f, 0.035f, 0.92f), true, false, cullOff: true);
             var bloodParticle = Particle(MatDir + "/M_BloodParticle.mat", false);
             var ash = Particle(MatDir + "/M_Ash.mat", false);
-            var menuPanel = Unlit(MatDir + "/M_MenuPanel.mat", new Color(0.04f, 0.06f, 0.09f, 0.88f), true, false, queue: 2990);
-            var menuButton = Unlit(MatDir + "/M_MenuButton.mat", new Color(0.16f, 0.22f, 0.3f, 0.95f), true, false, queue: 2995);
+            // La interfaz se dibuja después de las manchas (colas 3000-3002) para que no queden por encima
+            var menuPanel = Unlit(MatDir + "/M_MenuPanel.mat", new Color(0.04f, 0.06f, 0.09f, 0.88f), true, false, queue: UiQueue);
+            var menuButton = Unlit(MatDir + "/M_MenuButton.mat", new Color(0.16f, 0.22f, 0.3f, 0.95f), true, false, queue: UiQueue + 1);
             // Semana 3
             var shield = Unlit(MatDir + "/M_Shield.mat", new Color(0.2f, 0.8f, 1f, 0.25f), true, true, cullOff: true); // aditivo: brilla como energía
             var shockwave = Unlit(MatDir + "/M_Shockwave.mat", new Color(0.2f, 0.8f, 1f, 0.6f), true, true, cullOff: true);
-            var bar = Unlit(MatDir + "/M_UltimateBar.mat", Color.white, true, false, queue: 2995);
+            var bar = Unlit(MatDir + "/M_UltimateBar.mat", Color.white, true, false, queue: UiQueue + 1);
 
             // ------------------------------------------------------------ prefabs
             var boltPrefab = BuildBoltPrefab(energy, trail);
@@ -227,6 +230,12 @@ namespace SGI.EditorTools
             Set(menu, "buttonMaterial", menuButton);
             sys.AddComponent<DeathScreen>();
             sys.AddComponent<WaveDirector>();
+            sys.AddComponent<ScoreKeeper>();
+            var hud = sys.AddComponent<GameHud>();
+            Set(hud, "barMaterial", barMat);
+            var flow = sys.AddComponent<GameFlow>();
+            Set(flow, "panelMaterial", menuPanel);
+            Set(flow, "buttonMaterial", menuButton);
             sys.AddComponent<PlayerDebugKeys>();
             return SavePrefab(sys, "P_PlayerSystems");
         }

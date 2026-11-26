@@ -37,6 +37,11 @@ namespace SGI.Player
         public int SpawnedThisWave { get; private set; }
 
         float m_Accum;
+
+        /// <summary>Empieza una partida (modo).</summary>
+        public event System.Action<GameMode> GameStarted;
+        /// <summary>Se para la partida.</summary>
+        public event System.Action GameStopped;
         TextMesh m_Announce;
         float m_AnnounceTime;
 
@@ -58,6 +63,7 @@ namespace SGI.Player
             Mode = GameSettings.Instance.mode;
             Wave = 0;
             m_Accum = 0f;
+            GameStarted?.Invoke(Mode);
             if (Mode == GameMode.Waves) BeginWave(1);
             else
             {
@@ -72,6 +78,7 @@ namespace SGI.Player
             InBreak = false;
             if (PortalManager.Instance != null) PortalManager.Instance.SetActiveOverride(-1);
             ZombieSpawner.KillAll();
+            GameStopped?.Invoke();
         }
 
         public void SetRunning(bool run)
@@ -165,7 +172,7 @@ namespace SGI.Player
                 var go = new GameObject("WaveAnnounce");
                 go.transform.SetParent(transform, false);
                 m_Announce = go.AddComponent<TextMesh>();
-                m_Announce.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                m_Announce.font = UiText.Font;
                 go.GetComponent<MeshRenderer>().sharedMaterial = m_Announce.font.material;
                 m_Announce.fontSize = 96;
                 m_Announce.characterSize = 0.006f;
@@ -177,7 +184,7 @@ namespace SGI.Player
             m_AnnounceTime = announceSeconds;
             m_Announce.gameObject.SetActive(true);
             var head = PlayerRef.Head != null ? PlayerRef.Head : (Camera.main != null ? Camera.main.transform : null);
-            if (head != null) ProceduralSfx.Play(ProceduralSfx.Horn, head.position, 0.7f);
+            if (head != null) ProceduralSfx.Play(ProceduralSfx.Horn, head.position, 0.45f);
             PlaceAnnounce(true);
         }
 

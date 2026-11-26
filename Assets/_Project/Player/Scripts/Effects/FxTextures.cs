@@ -5,7 +5,29 @@ namespace SGI.Player
     /// <summary>Texturas de los efectos de los poderes, generadas por código (sin archivos de imagen).</summary>
     public static class FxTextures
     {
-        static Texture2D s_Hex, s_Ring;
+        static Texture2D s_Hex, s_Ring, s_Arrow;
+
+        /// <summary>Flecha (chevron) que apunta hacia +Y, para avisar de portales fuera de la vista.</summary>
+        public static Texture2D Arrow => s_Arrow ??= MakeArrow(64);
+
+        static Texture2D MakeArrow(int size)
+        {
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size - 0.5f, v = (y + 0.5f) / size; // v: 0 abajo, 1 arriba
+                // Chevron: dos brazos en V invertida, con grosor
+                float armY = 0.85f - Mathf.Abs(u) * 1.3f;
+                float d = Mathf.Abs(v - armY);
+                float a = Mathf.Clamp01((0.13f - d) * 30f) * (Mathf.Abs(u) < 0.45f ? 1f : 0f);
+                px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "HudArrow", wrapMode = TextureWrapMode.Clamp };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
 
         /// <summary>
         /// Rejilla hexagonal para el escudo (se repite). Líneas brillantes y relleno tenue.

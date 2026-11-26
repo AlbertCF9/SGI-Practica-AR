@@ -89,7 +89,7 @@ namespace SGI.Player
             info.amount *= 1f - blockFraction;
             BlockedHits++;
             m_HitFlash = 1f;
-            ProceduralSfx.Play(ProceduralSfx.Impact, m_Visual.position, 0.8f);
+            ProceduralSfx.Play(ProceduralSfx.Impact, m_Visual.position, 0.5f);
             return info;
         }
 
@@ -140,7 +140,7 @@ namespace SGI.Player
             m_ActiveTime = 0f;
             m_Appear = 0f;
             m_Visual.gameObject.SetActive(true);
-            ProceduralSfx.Play(ProceduralSfx.Respawn, m_Visual.position, 0.5f);
+            ProceduralSfx.Play(ProceduralSfx.Respawn, m_Visual.position, 0.3f);
         }
 
         void Deactivate()

@@ -104,7 +104,7 @@ namespace SGI.Player
         public void Press()
         {
             m_PressFlash = 1f;
-            ProceduralSfx.Play(ProceduralSfx.Click, transform.position, 0.6f);
+            ProceduralSfx.Play(ProceduralSfx.Click, transform.position, 0.4f);
             onPress?.Invoke();
         }
 

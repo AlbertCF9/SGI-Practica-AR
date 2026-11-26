@@ -18,6 +18,9 @@ namespace SGI.Player
         public float Normalized => MaxHealth > 0f ? Health / MaxHealth : 0f;
         public bool IsAlive => Health > 0f;
         public bool Invulnerable { get; set; }
+        /// <summary>Reaparecer solo a los pocos segundos (modo libre). En el modo oleadas, el flujo de juego
+        /// lo desactiva: al caer se acaba la partida y se muestran los resultados.</summary>
+        public bool AutoRespawn { get; set; } = true;
 
         /// <summary>Permite modificar el daño antes de aplicarlo (por ejemplo, el escudo).</summary>
         public Func<DamageInfo, DamageInfo> DamageFilter;
@@ -63,7 +66,7 @@ namespace SGI.Player
 
             Health = Mathf.Max(0f, Health - info.amount);
             m_LastDamageTime = Time.time;
-            ProceduralSfx.Play(ProceduralSfx.Hurt, transform.position, 0.9f);
+            ProceduralSfx.Play(ProceduralSfx.Hurt, transform.position, 0.55f);
 
             Damaged?.Invoke(info);
             GameEvents.RaisePlayerHit(info);
@@ -82,8 +85,8 @@ namespace SGI.Player
 
         void Die()
         {
-            ProceduralSfx.Play(ProceduralSfx.Death, transform.position, 1f);
-            m_RespawnTimer = GameSettings.Instance.respawnSeconds;
+            ProceduralSfx.Play(ProceduralSfx.Death, transform.position, 0.65f);
+            m_RespawnTimer = AutoRespawn ? GameSettings.Instance.respawnSeconds : -1f;
             GameEvents.RaisePlayerDied();
         }
 
@@ -92,7 +95,7 @@ namespace SGI.Player
         {
             m_RespawnTimer = -1f;
             Health = MaxHealth;
-            ProceduralSfx.Play(ProceduralSfx.Respawn, transform.position, 0.8f);
+            ProceduralSfx.Play(ProceduralSfx.Respawn, transform.position, 0.5f);
             HealthChanged?.Invoke(Health, MaxHealth);
             GameEvents.RaisePlayerRespawned();
         }

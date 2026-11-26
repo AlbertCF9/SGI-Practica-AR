@@ -26,6 +26,17 @@ namespace SGI.World
         float m_Phase, m_AttackKick, m_HitKick;
         bool m_Disintegrate;
 
+        // Naturalidad: el paso sigue la velocidad real (sin "patinar"), las poses se funden al cambiar de estado
+        // y cada zombi tiene su forma de andar (cojera, cabeza ladeada, brazos desiguales).
+        Vector3 m_LastPos;
+        float m_MoveSpeed;   // m/s medidos, suavizados
+        float m_Blend = 1f;  // factor de mezcla de este fotograma (1 = pose directa)
+        float m_Limp, m_HeadTilt, m_ArmOffset, m_CycleVariation = 1f;
+        const float RefSpeed = 0.8f; // velocidad (m/s) a la que el ciclo de paso va a walkCycleSpeed
+
+        /// <summary>0,7-1,15 según el momento del paso: el zombi avanza a tirones (lo usa Zombie al andar).</summary>
+        public float Gait => 0.7f + 0.45f * Mathf.Abs(Mathf.Sin(m_Phase));
+
         void Awake() => m_Zombie = GetComponent<Zombie>();
 
         /// <summary>Lo llama Zombie al cambiar de estado.</summary>
@@ -33,7 +44,7 @@ namespace SGI.World
         {
             // Al reiniciar (Kill silencioso) también se desintegra: no hay golpe ni sangre.
             if (state == Zombie.State.Dying) m_Disintegrate = GoreSystem.Disintegrate || m_Zombie.KilledSilently;
-            if (state == Zombie.State.Rising) ResetPose();
+            if (state == Zombie.State.Rising || state == Zombie.State.Emerging) ResetPose();
         }
 
         public void TriggerAttack() => m_AttackKick = 1f;
@@ -45,6 +56,14 @@ namespace SGI.World
         {
             m_Phase = Random.value * Mathf.PI * 2f;
             m_AttackKick = 0f;
+            m_HitKick = 0f;
+            m_MoveSpeed = 0f;
+            m_LastPos = transform.position;
+            m_Limp = Random.value < 0.5f ? Random.Range(0.3f, 0.6f) : Random.Range(0f, 0.15f);
+            if (Random.value < 0.5f) m_Limp = -m_Limp;   // cojea de una pierna o de la otra
+            m_HeadTilt = Random.Range(-14f, 14f);
+            m_ArmOffset = Random.Range(-14f, 14f);
+            m_CycleVariation = Random.Range(0.85f, 1.15f);
             if (rig != null)
             {
                 rig.localScale = Vector3.one;
@@ -59,6 +78,19 @@ namespace SGI.World
             float dt = Time.deltaTime;
             m_AttackKick = Mathf.MoveTowards(m_AttackKick, 0f, dt * 3f);
             m_HitKick = Mathf.MoveTowards(m_HitKick, 0f, dt * 5f);
+
+            Vector3 delta = transform.position - m_LastPos;
+            m_LastPos = transform.position;
+            delta.y = 0f;
+            if (dt > 0f)
+            {
+                float v = Mathf.Min(delta.magnitude / dt, 4f);
+                m_MoveSpeed = Mathf.Lerp(m_MoveSpeed, v, 1f - Mathf.Exp(-10f * dt));
+            }
+
+            // Al levantarse la pose es directa; en el resto se funde con la anterior (~0,1 s)
+            var st = m_Zombie.Current;
+            m_Blend = st == Zombie.State.Rising ? 1f : 1f - Mathf.Exp(-(st == Zombie.State.Dying ? 30f : 14f) * dt);
 
             switch (m_Zombie.Current)
             {
@@ -91,29 +123,34 @@ namespace SGI.World
         void PoseWalking(float dt)
         {
             if (m_Zombie.IsCrawler) { PoseCrawling(dt, false); return; }
-            float speed = GameSettingsSpeed();
-            m_Phase += dt * walkCycleSpeed * speed;
+            // El ciclo sigue la velocidad real: si está parado o bloqueado, las piernas se quedan quietas
+            float move = Mathf.Clamp01(m_MoveSpeed / 0.25f);
+            m_Phase += dt * walkCycleSpeed * m_CycleVariation * Mathf.Max(0.15f, m_MoveSpeed / RefSpeed);
             float s = Mathf.Sin(m_Phase);
+            float amp = legSwing * move;
 
-            rig.localScale = Vector3.one;
-            rig.localRotation = Quaternion.identity;
-            rig.localPosition = new Vector3(0f, Mathf.Abs(s) * 0.02f, 0f);
+            // Cojera: una pierna avanza menos y el cuerpo se balancea más hacia los lados
+            float limpL = m_Limp > 0f ? 1f - m_Limp : 1f;
+            float limpR = m_Limp < 0f ? 1f + m_Limp : 1f;
+            float sway = s * (3f + Mathf.Abs(m_Limp) * 10f) * move;
+            float dip = Mathf.Abs(m_Limp) * 0.02f * Mathf.Max(0f, s * Mathf.Sign(m_Limp));
 
-            Set(legL, s * legSwing, 0f);
-            Set(legR, -s * legSwing, 0f);
-            Set(armL, armsForward + Mathf.Sin(m_Phase * 0.5f) * 8f, 6f);
-            Set(armR, armsForward - Mathf.Sin(m_Phase * 0.5f) * 8f, -6f);
-            Set(torso, 8f + m_AttackKick * 10f - m_HitKick * 22f, s * 4f);
-            Set(head, 4f - m_HitKick * 25f, Mathf.Sin(m_Phase * 0.5f) * 10f);
+            SetRig(Vector3.one, Quaternion.Euler(0f, 0f, sway),
+                   new Vector3(0f, Mathf.Abs(s) * 0.025f * move - dip * move, 0f));
+
+            Set(legL, s * amp * limpL, 0f);
+            Set(legR, -s * amp * limpR, 0f);
+            Set(armL, armsForward + m_ArmOffset + Mathf.Sin(m_Phase * 0.5f) * 8f, 6f);
+            Set(armR, armsForward - m_ArmOffset - Mathf.Sin(m_Phase * 0.5f) * 8f, -6f);
+            Set(torso, 8f + m_AttackKick * 10f - m_HitKick * 22f, s * 4f * move);
+            Set(head, 4f - m_HitKick * 25f, m_HeadTilt + Mathf.Sin(m_Phase * 0.5f) * 10f);
         }
 
         void PoseAttacking(float dt)
         {
             if (m_Zombie.IsCrawler) { PoseCrawling(dt, true); return; }
-            m_Phase += dt * 8f;
-            rig.localScale = Vector3.one;
-            rig.localRotation = Quaternion.identity;
-            rig.localPosition = Vector3.zero;
+            m_Phase += dt * 8f * m_CycleVariation;
+            SetRig(Vector3.one, Quaternion.identity, Vector3.zero);
 
             float swing = Mathf.Sin(m_Phase) * 25f;
             Set(legL, 6f, 0f);
@@ -121,7 +158,7 @@ namespace SGI.World
             Set(armL, armsForward + swing - m_AttackKick * 25f, 8f);
             Set(armR, armsForward - swing - m_AttackKick * 25f, -8f);
             Set(torso, 14f + m_AttackKick * 22f - m_HitKick * 22f, 0f);
-            Set(head, 10f - m_HitKick * 25f, Mathf.Sin(m_Phase * 0.7f) * 8f);
+            Set(head, 10f - m_HitKick * 25f, m_HeadTilt + Mathf.Sin(m_Phase * 0.7f) * 8f);
         }
 
 
@@ -133,11 +170,11 @@ namespace SGI.World
         /// <summary>Reptante: tumbado boca abajo, arrastrándose con los brazos.</summary>
         void PoseCrawling(float dt, bool attacking)
         {
-            m_Phase += dt * (attacking ? 9f : 7f) * GameSettingsSpeed();
+            float rate = attacking ? 9f : 7f * Mathf.Max(0.15f, m_MoveSpeed / (RefSpeed * 0.75f));
+            m_Phase += dt * rate * m_CycleVariation;
             float s = Mathf.Sin(m_Phase);
-            rig.localScale = Vector3.one;
-            rig.localRotation = Quaternion.Euler(CrawlPitch - m_HitKick * 10f, 0f, 0f);
-            rig.localPosition = new Vector3(0f, 0.1f + Mathf.Abs(s) * 0.015f, CrawlShift);
+            SetRig(Vector3.one, Quaternion.Euler(CrawlPitch - m_HitKick * 10f, 0f, 0f),
+                   new Vector3(0f, 0.1f + Mathf.Abs(s) * 0.015f, CrawlShift));
 
             float reach = attacking ? -150f + Mathf.Sin(m_Phase * 1.4f) * 25f - m_AttackKick * 20f : -120f;
             Set(armL, reach + s * 35f, 12f);
@@ -162,9 +199,7 @@ namespace SGI.World
                     break;
 
                 case CrossKind.Climb:
-                    rig.localScale = Vector3.one;
-                    rig.localRotation = Quaternion.identity;
-                    rig.localPosition = Vector3.zero;
+                    SetRig(Vector3.one, Quaternion.identity, Vector3.zero);
                     // sube agarrándose (brazos arriba), cruza a gatas por encima y baja
                     bool onTop = t > 0.25f && t < 0.75f;
                     Set(armL, onTop ? -100f + s * 25f : -160f + s * 20f, 8f);
@@ -176,9 +211,7 @@ namespace SGI.World
                     break;
 
                 default: // Jump / Leap
-                    rig.localScale = Vector3.one;
-                    rig.localRotation = Quaternion.Euler(Mathf.Lerp(-10f, 14f, t), 0f, 0f);
-                    rig.localPosition = Vector3.zero;
+                    SetRig(Vector3.one, Quaternion.Euler(Mathf.Lerp(-10f, 14f, t), 0f, 0f), Vector3.zero);
                     float tuck = Mathf.Sin(t * Mathf.PI);          // 0 al despegar y aterrizar, 1 en el aire
                     Set(legL, -70f * tuck - 10f, 0f);
                     Set(legR, -50f * tuck - 10f, 0f);
@@ -200,9 +233,7 @@ namespace SGI.World
             }
             m_Phase += dt * 3f;
             float peek = Mathf.Sin(m_Phase) * 0.5f + 0.5f;
-            rig.localScale = new Vector3(1f, 0.72f, 1f);
-            rig.localRotation = Quaternion.identity;
-            rig.localPosition = Vector3.zero;
+            SetRig(new Vector3(1f, 0.72f, 1f), Quaternion.identity, Vector3.zero);
             Set(legL, -20f, 0f);
             Set(legR, -20f, 0f);
             Set(armL, -40f, 14f);
@@ -248,11 +279,23 @@ namespace SGI.World
             Set(head, Mathf.Lerp(0f, 20f, ease), 0f);
         }
 
-        static float GameSettingsSpeed() => Mathf.Max(0.5f, SGI.Shared.GameSettings.Instance.zombieSpeed);
-
-        static void Set(Transform t, float x, float z)
+        void Set(Transform t, float x, float z)
         {
-            if (t != null) t.localRotation = Quaternion.Euler(x, 0f, z);
+            if (t == null) return;
+            var q = Quaternion.Euler(x, 0f, z);
+            t.localRotation = m_Blend >= 1f ? q : Quaternion.Slerp(t.localRotation, q, m_Blend);
+        }
+
+        void SetRig(Vector3 scale, Quaternion rot, Vector3 pos)
+        {
+            if (m_Blend >= 1f)
+            {
+                rig.localScale = scale; rig.localRotation = rot; rig.localPosition = pos;
+                return;
+            }
+            rig.localScale = Vector3.Lerp(rig.localScale, scale, m_Blend);
+            rig.localRotation = Quaternion.Slerp(rig.localRotation, rot, m_Blend);
+            rig.localPosition = Vector3.Lerp(rig.localPosition, pos, m_Blend);
         }
     }
 }

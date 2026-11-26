@@ -8,7 +8,8 @@ namespace SGI.World
     /// Teclas de prueba de la Persona A en el editor:
     ///   Z: aparece un zombi a 3 m delante de la cámara · X: elimina todos los zombis
     ///   V: depuración de la sala on/off · O: cambia el modo de oclusión (Off/Depth/Mesh/Hybrid)
-    ///   1-4: aparece un zombi de cada tipo (caminante, trepador, saltador, reptante)
+    ///   Mayús + 1-4: aparece un zombi de cada tipo (caminante, trepador, saltador, reptante).
+    ///   (Sin Mayús, 1-4 son las posturas de la mano del simulador de B.)
     ///   B: un zombi recibe el daño de un disparo (útil para ver la muerte sin las manos)
     /// </summary>
     public class WorldDebugKeys : MonoBehaviour
@@ -31,11 +32,14 @@ namespace SGI.World
                 Debug.Log($"[A] Modo de oclusión: {next}");
             }
             if (kb.bKey.wasPressedThisFrame) HitFirst();
-            // 1 caminante · 2 trepador · 3 saltador · 4 reptante (a 3 m, delante de la cámara)
-            if (kb.digit1Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Walker);
-            if (kb.digit2Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Climber);
-            if (kb.digit3Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Jumper);
-            if (kb.digit4Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Crawler);
+            // Mayús + 1 caminante · 2 trepador · 3 saltador · 4 reptante (a 3 m, delante de la cámara)
+            if (kb.shiftKey.isPressed)
+            {
+                if (kb.digit1Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Walker);
+                if (kb.digit2Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Climber);
+                if (kb.digit3Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Jumper);
+                if (kb.digit4Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Crawler);
+            }
         }
 
         void SpawnInFront(ZombieTypes? type = null)

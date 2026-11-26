@@ -1,3 +1,4 @@
+using SGI.Shared;
 using UnityEngine;
 
 namespace SGI.Player
@@ -9,6 +10,7 @@ namespace SGI.Player
     public static class SfxPool
     {
         const int Size = 16;
+        const int MaxSameClip = 4;
         static AudioSource[] s_Sources;
         static int s_Next;
 
@@ -19,10 +21,32 @@ namespace SGI.Player
             s_Next = 0;
         }
 
-        public static void Play(AudioClip clip, Vector3 position, float volume)
+        // Volumen general del menú (GameSettings.sfxVolume) aplicado a todo el audio, también a los zumbidos y a los portales
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void ApplyMasterVolume()
+        {
+            var s = GameSettings.Instance;
+            AudioListener.volume = s.sfxVolume;
+            s.Changed -= OnSettingsChanged;
+            s.Changed += OnSettingsChanged;
+        }
+
+        static void OnSettingsChanged() => AudioListener.volume = GameSettings.Instance.sfxVolume;
+
+        public static void Play(AudioClip clip, Vector3 position, float volume) => Play(clip, position, volume, 1f);
+
+        public static void Play(AudioClip clip, Vector3 position, float volume, float pitch)
         {
             if (clip == null) return;
             if (s_Sources == null || s_Sources[0] == null) Create();
+
+            // Si el mismo sonido ya suena varias veces (ráfaga de disparos, muchas manchas a la vez), se atenúa
+            // para que no se sume en un ruido fuerte; a partir de 4 copias no se reproduce otra.
+            int same = 0;
+            for (int i = 0; i < Size; i++)
+                if (s_Sources[i].isPlaying && s_Sources[i].clip == clip) same++;
+            if (same >= MaxSameClip) return;
+            volume /= 1f + 0.45f * same;
 
             // La siguiente libre; si todas suenan, la más antigua
             AudioSource src = null;
@@ -36,6 +60,7 @@ namespace SGI.Player
             src.transform.position = position;
             src.clip = clip;
             src.volume = volume;
+            src.pitch = pitch;
             src.Play();
         }
 

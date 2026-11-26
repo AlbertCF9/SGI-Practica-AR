@@ -1,0 +1,218 @@
+using SGI.Shared;
+using SGI.World;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SGI.Player
+{
+    /// <summary>
+    /// B10 · Flujo de juego.
+    /// - Inicio: panel con el título, el estado de la sala (detectada o cómo configurarla), los gestos básicos
+    ///   y dos botones: Modo libre y Oleadas.
+    /// - Partida: la lleva WaveDirector. En el modo libre, al caer se reaparece a los 3 s; en el modo oleadas,
+    ///   caer acaba la partida.
+    /// - Fin de partida (oleadas): resultados (oleada, puntos, récord, eliminaciones, precisión) con
+    ///   Reintentar e Inicio.
+    /// La pausa está en el menú de la muñeca. En el editor, Intro pulsa el primer botón del panel visible.
+    /// </summary>
+    public class GameFlow : MonoBehaviour
+    {
+        public enum Phase { Start, Playing, GameOver }
+
+        public static GameFlow Instance { get; private set; }
+
+        [SerializeField] Material panelMaterial;
+        [SerializeField] Material buttonMaterial;
+        [Tooltip("Segundos que se espera a la sala antes de mostrar el aviso de configurarla.")]
+        [SerializeField] float roomWait = 4f;
+
+        public Phase Current { get; private set; } = Phase.Start;
+        public PokePanel StartPanel { get; private set; }
+        public PokePanel ResultsPanel { get; private set; }
+        public MenuButton FreeButton { get; private set; }
+        public MenuButton WavesButton { get; private set; }
+        public MenuButton RetryButton { get; private set; }
+        public MenuButton HomeButton { get; private set; }
+        public string RoomStatus => m_RoomText != null ? m_RoomText.text : "";
+        public string ResultsText => m_ResultsText != null ? m_ResultsText.text : "";
+
+        TextMesh m_RoomText, m_ResultsTitle, m_ResultsText;
+        float m_StartTime;
+        bool m_EndingGame;
+        WaveDirector m_Director;
+
+        void Awake() => Instance = this;
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        void Start()
+        {
+            BuildStartPanel();
+            BuildResultsPanel();
+            m_StartTime = Time.time;
+            ShowStart();
+        }
+
+        void OnEnable() => GameEvents.PlayerDied += OnPlayerDied;
+
+        void OnDisable()
+        {
+            GameEvents.PlayerDied -= OnPlayerDied;
+            if (m_Director != null) { m_Director.GameStarted -= OnGameStarted; m_Director.GameStopped -= OnGameStopped; }
+        }
+
+        void HookDirector()
+        {
+            if (m_Director != null || WaveDirector.Instance == null) return;
+            m_Director = WaveDirector.Instance;
+            m_Director.GameStarted += OnGameStarted;
+            m_Director.GameStopped += OnGameStopped;
+        }
+
+        // ================================================================ paneles
+
+        void BuildStartPanel()
+        {
+            var p = PokePanel.Create("StartPanel", transform, panelMaterial, buttonMaterial, 0.76f, 0.56f);
+            p.AddText("AULA ZERO", 0.205f, 1.6f, new Color(0.55f, 0.9f, 1f));
+            p.AddText("INVASIÓN", 0.15f, 0.9f, new Color(1f, 0.35f, 0.3f));
+            m_RoomText = p.AddText("Buscando la sala...", 0.095f, 0.55f, Color.white);
+            p.AddText("Pistola: índice estirado y baja el pulgar · Rayo: junta las manos y empuja\n" +
+                      "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
+            FreeButton = p.AddButton("Modo libre", -0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Sandbox));
+            WavesButton = p.AddButton("Oleadas", 0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Waves));
+            p.AddText("Toca un botón con la punta del índice derecho", -0.215f, 0.45f, new Color(0.6f, 0.65f, 0.7f));
+            StartPanel = p;
+        }
+
+        void BuildResultsPanel()
+        {
+            var p = PokePanel.Create("ResultsPanel", transform, panelMaterial, buttonMaterial, 0.7f, 0.52f);
+            m_ResultsTitle = p.AddText("FIN DE LA PARTIDA", 0.19f, 1.2f, new Color(1f, 0.35f, 0.3f));
+            m_ResultsText = p.AddText("", 0.05f, 0.62f, Color.white);
+            RetryButton = p.AddButton("Reintentar", -0.16f, -0.17f, 0.28f, 0.085f, Retry);
+            HomeButton = p.AddButton("Inicio", 0.16f, -0.17f, 0.28f, 0.085f, GoHome);
+            ResultsPanel = p;
+        }
+
+        // ================================================================ acciones
+
+        void Begin(GameMode mode)
+        {
+            HookDirector();
+            var s = GameSettings.Instance;
+            if (s.mode != mode) { s.mode = mode; s.NotifyChanged(); }
+            var ph = PlayerHealth.Instance;
+            if (ph != null && !ph.IsAlive) ph.Respawn();
+            if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
+            if (m_Director != null) m_Director.StartGame(); // OnGameStarted esconde los paneles
+        }
+
+        void Retry() => Begin(GameSettings.Instance.mode);
+
+        void GoHome()
+        {
+            var ph = PlayerHealth.Instance;
+            if (ph != null) ph.AutoRespawn = true;
+            if (ph != null && !ph.IsAlive) ph.Respawn();
+            if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
+            ShowStart();
+        }
+
+        void ShowStart()
+        {
+            Current = Phase.Start;
+            if (ResultsPanel) ResultsPanel.Hide();
+            if (StartPanel) StartPanel.Show(1.1f);
+        }
+
+        // ================================================================ eventos
+
+        void OnGameStarted(GameMode mode)
+        {
+            Current = Phase.Playing;
+            if (StartPanel) StartPanel.Hide();
+            if (ResultsPanel) ResultsPanel.Hide();
+            var ph = PlayerHealth.Instance;
+            if (ph != null) ph.AutoRespawn = mode != GameMode.Waves;
+            if (ScoreKeeper.Instance) ScoreKeeper.Instance.ResetStats();
+        }
+
+        void OnGameStopped()
+        {
+            if (m_EndingGame) return; // fin de partida: el jugador sigue caído hasta Reintentar o Inicio
+            var ph = PlayerHealth.Instance;
+            if (ph != null) ph.AutoRespawn = true;
+            // Parada desde el menú (no por caer): volver al inicio
+            if (Current == Phase.Playing) ShowStart();
+        }
+
+        void OnPlayerDied()
+        {
+            HookDirector();
+            if (Current != Phase.Playing || m_Director == null || !m_Director.Running) return;
+            if (m_Director.Mode != GameMode.Waves) return; // modo libre: se reaparece solo
+            EndGame();
+        }
+
+        void EndGame()
+        {
+            var sk = ScoreKeeper.Instance;
+            int wave = m_Director.Wave;
+            m_EndingGame = true;
+            m_Director.StopGame();
+            m_EndingGame = false;
+            Current = Phase.GameOver;
+
+            bool record = sk != null && sk.CommitBest();
+            int score = sk != null ? sk.Score : 0;
+            m_ResultsTitle.text = record ? "¡NUEVO RÉCORD!" : "FIN DE LA PARTIDA";
+            m_ResultsTitle.color = record ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f);
+            m_ResultsText.text =
+                $"Has caído en la oleada {wave}\n" +
+                $"Puntos: {score:N0}   (récord: {(sk != null ? sk.BestScore : 0):N0})\n" +
+                $"Zombis eliminados: {(sk != null ? sk.Kills : 0)}\n" +
+                $"Precisión del disparo: {(sk != null ? sk.Accuracy * 100f : 0f):0} %";
+            var head = PlayerRef.Head;
+            if (head != null) ProceduralSfx.Play(ProceduralSfx.GameOver, head.position, 0.55f);
+            ResultsPanel.Show(1.0f);
+        }
+
+        // ================================================================ bucle
+
+        void Update()
+        {
+            HookDirector();
+            if (Current == Phase.Start) UpdateRoomStatus();
+
+            // Editor: Intro pulsa el primer botón del panel visible
+            var kb = Keyboard.current;
+            if (kb != null && kb.enterKey.wasPressedThisFrame)
+            {
+                if (Current == Phase.Start && StartPanel.Visible) FreeButton.Press();
+                else if (Current == Phase.GameOver && ResultsPanel.Visible) RetryButton.Press();
+            }
+        }
+
+        void UpdateRoomStatus()
+        {
+            if (m_RoomText == null) return;
+            if (RoomModel.HasData)
+            {
+                int surfaces = RoomModel.Surfaces.Count, furniture = 0;
+                foreach (var _ in RoomModel.Furniture()) furniture++;
+                bool door = RoomModel.MainDoor() != null;
+                m_RoomText.text = $"Sala detectada: {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
+                m_RoomText.color = new Color(0.45f, 1f, 0.55f);
+            }
+            else if (Time.time - m_StartTime > roomWait)
+            {
+                m_RoomText.text = "No se detecta la sala. En las gafas: Ajustes › Entorno físico ›\nConfiguración del espacio (marca paredes, puerta y muebles)";
+                m_RoomText.color = new Color(1f, 0.75f, 0.3f);
+            }
+        }
+    }
+}

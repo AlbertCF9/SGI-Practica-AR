@@ -17,6 +17,8 @@ namespace SGI.Player
         Transform m_Root;
         bool m_Showing;
 
+        public bool IsShowing => m_Showing;
+
         void Start()
         {
             if (health == null) health = PlayerHealth.Instance;
@@ -24,7 +26,7 @@ namespace SGI.Player
             m_Root = new GameObject("DeathScreenText").transform;
             m_Root.SetParent(transform, false);
             m_Text = m_Root.gameObject.AddComponent<TextMesh>();
-            m_Text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            m_Text.font = UiText.Font;
             m_Root.GetComponent<MeshRenderer>().sharedMaterial = m_Text.font.material;
             m_Text.fontSize = 96;
             m_Text.characterSize = 0.006f;
@@ -49,6 +51,9 @@ namespace SGI.Player
         void Show()
         {
             if (m_Root == null) return;
+            if (health == null) health = PlayerHealth.Instance;
+            // Solo si hay cuenta atrás de reaparición (en el fin de partida, los resultados los muestra GameFlow)
+            if (health != null && health.RespawnRemaining <= 0f) return;
             m_Showing = true;
             m_Root.gameObject.SetActive(true);
             Place(true);

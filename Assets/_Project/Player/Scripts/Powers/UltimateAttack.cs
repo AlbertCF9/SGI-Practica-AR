@@ -149,7 +149,7 @@ namespace SGI.Player
             bool wasReady = IsReady;
             m_Charge = Mathf.Clamp01(m_Charge + amount);
             if (!wasReady && IsReady && PlayerRef.Head != null)
-                ProceduralSfx.Play(ProceduralSfx.Respawn, PlayerRef.Head.position, 0.7f); // "¡Listo!"
+                ProceduralSfx.Play(ProceduralSfx.Respawn, PlayerRef.Head.position, 0.45f); // "¡Listo!"
         }
 
         void Update()
@@ -203,7 +203,7 @@ namespace SGI.Player
                     m_OrbR.SetPropertyBlock(m_Mpb);
                     m_Hum.transform.position = m_Orb.position;
                     m_Hum.pitch = Mathf.Lerp(0.6f, 2.4f, m_Gather);
-                    m_Hum.volume = Mathf.Lerp(0.2f, 0.9f, m_Gather);
+                    m_Hum.volume = Mathf.Lerp(0.1f, 0.5f, m_Gather);
                     break;
                 }
 
@@ -318,8 +318,8 @@ namespace SGI.Player
             m_Flash.transform.position = m_Center;
             m_Flash.color = GameSettings.Instance.energyColor;
             m_Flash.enabled = true;
-            ProceduralSfx.Play(ProceduralSfx.Blast, m_Center, 1f);
-            ProceduralSfx.Play(ProceduralSfx.Blast, m_Center + Vector3.up, 0.7f);
+            ProceduralSfx.Play(ProceduralSfx.Blast, m_Center, 0.75f);
+            ProceduralSfx.Play(ProceduralSfx.Blast, m_Center + Vector3.up, 0.45f);
 
             GameEvents.RaiseUltimateTriggered(m_Center, radius);
             Exploded?.Invoke(m_Center, radius, kills);

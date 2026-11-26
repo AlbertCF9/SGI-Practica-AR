@@ -160,7 +160,7 @@ namespace SGI.EditorTools
                 case 3: // A6 · aparece un zombi
                 {
                     settings.goreLevel = 2;
-                    s_Zombie = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f);
+                    s_Zombie = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f, ZombieTypes.Walker);
                     Check("Zombi: Spawn devuelve un zombi", s_Zombie != null);
                     if (s_Zombie == null) { Finish(); return; }
                     Check("Zombi: lanza ZombieSpawned", s_Spawned == 1);
@@ -215,7 +215,7 @@ namespace SGI.EditorTools
                         Check("Zombi: desaparece tras morir", !s_Zombie.gameObject.activeSelf);
                         Check("Spawner: ningún zombi activo", spawner.ActiveCount == 0);
                         int total = spawner.All.Count;
-                        var again = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f);
+                        var again = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f, ZombieTypes.Walker);
                         Check("Spawner: reutiliza el zombi (sin crear otro)", again == s_Zombie && spawner.All.Count == total);
                         Next();
                     }
@@ -226,7 +226,7 @@ namespace SGI.EditorTools
                 {
                     s_PrevMax = settings.maxZombies;
                     settings.maxZombies = 1;
-                    var extra = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f);
+                    var extra = ZombieSpawner.Spawn(cam.transform.position + Vector3.forward * 3f, ZombieTypes.Walker);
                     Check("Spawner: respeta maxZombies", extra == null);
                     settings.maxZombies = s_PrevMax;
                     Next();

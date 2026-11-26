@@ -14,6 +14,9 @@
 | 3 | B4 Escudo | `Powers/EnergyShield.cs` |
 | 3 | B5 Ataque definitivo | `Powers/UltimateAttack.cs` |
 | 3 | B8 Director de oleadas | `Game/WaveDirector.cs` |
+| 4 | B9 HUD | `UI/GameHud.cs`, `Game/ScoreKeeper.cs` |
+| 4 | B10 Flujo de juego | `Game/GameFlow.cs`, `UI/PokePanel.cs`, `UI/UiText.cs` |
+| 4 | B11 Sonido y efectos | `Common/ProceduralSfx.cs`, `Common/SfxPool.cs`, `Effects/FxTextures.cs` |
 | — | Pruebas | `Testing/*`, `Editor/SmokeTestB.cs` |
 
 Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `GameEvents`, `PlayerRef`, `GameSettings`, `Layers`).
@@ -93,6 +96,18 @@ Los umbrales se ajustan en el menú (Poderes › Sensibilidad), en `GestureDetec
 Las manchas se colocan lanzando rayos contra la sala real en la dirección del golpe y aparecen
 sincronizadas con las gotas visibles. Es más fiable y más barato en Quest 3 que las colisiones de partículas.
 
+## Ciclo de juego (B9, B10, B11)
+
+- **Inicio**: panel delante con el estado de la sala (o cómo configurarla), los gestos y los botones **Modo libre** y
+  **Oleadas** (se tocan con el índice derecho; en el editor, clic o **Intro**).
+- **HUD** (solo con partida): oleada y tiempo, puntos y combo, vida y zombis vivos, a la altura del horizonte. Flechas
+  rojas en el borde de la vista hacia los portales que avisan fuera del campo de visión. "+puntos" donde muere cada zombi.
+- **Puntos**: 100 × dificultad × combo (hasta ×5 si se elimina otro zombi en menos de 3 s). Récord por modo en PlayerPrefs.
+- **Fin** (modo oleadas): al caer se acaba la partida y aparecen los resultados (oleada, puntos, récord, eliminaciones,
+  precisión) con **Reintentar** e **Inicio**. En el modo libre se reaparece a los 3 s.
+- Los textos de la interfaz usan `UiText.Font` (cola 3102) y los paneles la cola 3100: siempre por encima de las manchas.
+- Prueba: **SGI › B · Prueba del ciclo de juego (Play)** (19 comprobaciones).
+
 ## Director de oleadas (B8)
 
 - Menú › Modo › **Partida en marcha** la empieza o la para (al parar se eliminan los zombis).
@@ -111,6 +126,8 @@ sincronizadas con las gotas visibles. Es más fiable y más barato en Quest 3 qu
 ## Notas
 
 - Con las manos no hay vibración: el aviso de daño es la viñeta roja y el sonido.
+- **Volumen:** `GameSettings.sfxVolume` (60 % por defecto, Menú › Modo › Volumen) se aplica a `AudioListener.volume`.
+  `SfxPool` atenúa las copias de un mismo sonido que suenan a la vez y no pasa de 4.
 - `DeathScreen` y la reaparición automática son provisionales hasta B10 (flujo de juego).
 - Los poderes lanzan `GameEvents.PowerImpacted` al chocar con superficies, y `DecalManager` deja la quemadura.
 - `TargetDummy` lanza `GameEvents.ZombieKilled` al morir, para probar el GORE sin los zombis de A.

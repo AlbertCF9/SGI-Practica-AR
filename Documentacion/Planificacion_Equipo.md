@@ -3,7 +3,7 @@
 Guía para seguir el avance. **No forma parte de la entrega**: la documentación oficial es
 `SGI-Practica-AR - Documentacion.docx/.pdf`.
 
-Estado a 24/11/2026 (tarde). Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas · ⏳ pendiente.
+Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas · ⏳ pendiente.
 
 ## Roles
 
@@ -46,9 +46,9 @@ Estado a 24/11/2026 (tarde). Leyenda: ✅ hecho · 🧪 hecho, falta probar en l
 | B4 | Escudo | 2 | S3 | 🧪 Adelantado |
 | B7b | Menú completo (Zombis, Gore, Poderes) | 2 | S3 | ✅ Adelantado |
 | B8 | Director de oleadas (modo libre y modo juego) | 3 | S3 | 🧪 `WaveDirector` (pide zombis a `PortalManager.RequestSpawn`) |
-| B9 | HUD (oleada, tiempo, vida, puntos, barra, flechas a los portales) | 3 | S4 | ⏳ Ya se puede: `PortalOpening` existe |
-| B10 | Flujo de juego (inicio, sala escaneada, pausa, game over) | 2 | S4 | ⏳ |
-| B11 | Sonido y efectos de los poderes | 2 | S4 | ⏳ Hay sonidos sintetizados provisionales |
+| B9 | HUD (oleada, tiempo, vida, puntos, barra, flechas a los portales) | 3 | S4 | 🧪 Adelantado (`GameHud`, `ScoreKeeper`) |
+| B10 | Flujo de juego (inicio, sala escaneada, pausa, game over) | 2 | S4 | 🧪 Adelantado (`GameFlow`, `PokePanel`) |
+| B11 | Sonido y efectos de los poderes | 2 | S4 | 🧪 Adelantado (sonidos sintetizados, confirmación con combo, efectos revisados con capturas, volumen general en el menú) |
 
 ## Calendario
 
@@ -80,7 +80,9 @@ Estado a 24/11/2026 (tarde). Leyenda: ✅ hecho · 🧪 hecho, falta probar en l
 - Antes de tocar archivos del otro, avisar. Antes de seguir trabajando, traer la rama del otro:
   `git pull origin henry` o `git pull origin albert`.
 - La primera escena de la build es `Sandbox_A` (escena integrada).
-- Después de cada integración, pasar las cuatro pruebas del menú SGI: A, A semana 2, B y A+B.
+- Después de cada integración, pasar las seis pruebas del menú SGI: A, A semana 2, A semana 3, B, ciclo de juego y A+B
+  (134 comprobaciones el 26/11). Las capturas de aspecto (SGI › A+B · Capturas de aspecto) sirven para revisar cómo se ve.
+- En el editor, las teclas 1–4 son las posturas de la mano; Mayús + 1–4 hacen aparecer zombis de cada tipo.
 
 ## Riesgos que se confirman con las gafas
 

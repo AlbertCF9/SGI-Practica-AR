@@ -26,6 +26,10 @@ Material:
     m_Ints: []
     m_Floats:
     - _DepthBias: 0.03
+    - _NearEnd: 0.35
+    - _NearMinAlpha: 0.25
+    - _NearStart: 0.9
+    - _OutlineAlpha: 0.55
     - _ReceiveAmbient: 1
     - _RimPower: 3
     - _SoftEdge: 0.04

@@ -69,13 +69,20 @@ namespace SGI.EditorTools
             {
                 case 0:
                     if (!RoomNavMesh.IsReady || T < 1.5) return;
+                    // Pantalla de inicio (B10) y empezar en modo oleadas para ver el HUD
+                    if (GameFlow.Instance != null && GameFlow.Instance.StartPanel.Visible)
+                    {
+                        Shot(cam, "0_inicio");
+                        GameSettings.Instance.zombiesPerSecond = 0.05f; // casi sin zombis del director
+                        GameFlow.Instance.WavesButton.Press();
+                    }
                     GameSettings.Instance.goreLevel = 3;
                     head.position = new Vector3(0f, 1.6f, 0.5f);
                     head.rotation = Quaternion.LookRotation(new Vector3(0.25f, -0.15f, 1f)); // hacia la puerta
                     PortalManager.RequestSpawn();
                     Next();
                     break;
-                case 1: // aviso del portal: mirar al portal que avisa
+                case 1: // aviso del portal: mirar al portal que avisa (y antes, el HUD mirando al frente)
                 {
                     foreach (var p in PortalManager.Instance.ActivePortals)
                         if (p.Current == Portal.State.Warning)
@@ -83,6 +90,17 @@ namespace SGI.EditorTools
                             head.position = p.Point.position + p.Point.normal * 2.2f + Vector3.up * 1.5f;
                             head.rotation = Quaternion.LookRotation(p.Center - head.position);
                         }
+                    if (T > 1.0 && T < 1.1)
+                    {
+                        var hp = head.position; var hr = head.rotation;
+                        head.position = new Vector3(0f, 1.6f, 0f);
+                        head.rotation = Quaternion.LookRotation(Vector3.forward);
+                        var hud = Object.FindFirstObjectByType<GameHud>();
+                        if (hud != null) { hud.transform.Find("HUD").position = head.position + Vector3.forward * 1.5f + Vector3.up * 0.36f;
+                                           hud.transform.Find("HUD").rotation = Quaternion.LookRotation(Vector3.forward); }
+                        Shot(cam, "0b_hud");
+                        head.position = hp; head.rotation = hr;
+                    }
                     if (T > 2.0) { Shot(cam, "1_aviso_portal"); Next(); }
                     break;
                 }
@@ -125,6 +143,20 @@ namespace SGI.EditorTools
                         head.position = s_Death - back * 1.4f + Vector3.up * 1.7f;
                         head.rotation = Quaternion.LookRotation(s_Death + back * 0.8f - head.position);
                         Shot(cam, "5_gore_manchas");
+                        // Fin de partida (B10): caer en el modo oleadas (mirando a la sala, a la altura de los ojos)
+                        head.position = new Vector3(0f, 1.6f, 0.5f);
+                        head.rotation = Quaternion.LookRotation(Vector3.forward);
+                        if (PlayerHealth.Instance != null)
+                            PlayerHealth.Instance.TakeDamage(new DamageInfo(9999, head.position, Vector3.back, DamageSource.Zombie));
+                        Next();
+                    }
+                    break;
+                case 7:
+                    if (T > 4.5)
+                    {
+                        if (GameFlow.Instance != null && GameFlow.Instance.ResultsPanel.Visible)
+                            head.rotation = Quaternion.LookRotation(GameFlow.Instance.ResultsPanel.transform.position - head.position);
+                        Shot(cam, "6_resultados");
                         Finish();
                     }
                     break;
@@ -182,6 +214,8 @@ namespace SGI.EditorTools
         {
             EditorApplication.update -= Tick;
             GameSettings.Instance.goreLevel = 2;
+            GameSettings.Instance.zombiesPerSecond = 0.5f;
+            GameSettings.Instance.mode = GameMode.Sandbox;
             bool batch = SessionState.GetBool(BatchKey, false);
             SessionState.SetBool(Key, false);
             EditorApplication.ExitPlaymode();

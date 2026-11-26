@@ -42,7 +42,7 @@ namespace SGI.Player
             var labelGo = new GameObject("Label");
             labelGo.transform.SetParent(v.root.transform, false);
             v.label = labelGo.AddComponent<TextMesh>();
-            v.label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            v.label.font = UiText.Font;
             labelGo.GetComponent<MeshRenderer>().sharedMaterial = v.label.font.material;
             v.label.fontSize = 48;
             v.label.characterSize = 0.0025f;
