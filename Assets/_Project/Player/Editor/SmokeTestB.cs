@@ -303,6 +303,7 @@ namespace SGI.EditorTools
                     }
                     settings.goreLevel = 2;
                     settings.quickShotAutoFire = false;
+                    if (GameFlow.Instance != null && GameFlow.Instance.StartPanel != null) GameFlow.Instance.StartPanel.Hide(); // sin panel delante
                     settings.aimAssist = true;
                     GameEvents.ZombieKilled -= OnZombieKilled;
                     GameEvents.ZombieKilled += OnZombieKilled;
