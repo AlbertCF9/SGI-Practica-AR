@@ -11,7 +11,7 @@ namespace SGI.World
     /// Sala medida con el sensor de profundidad, para cuando las gafas no comparten la sala con la app
     /// (cascos gestionados por una organización: la petición de planos y muebles devuelve ERROR_PACKAGE_UNTRUSTED).
     ///
-    /// Tras unos segundos sin sala crea una sala provisional de 5 × 5 m y, mientras el jugador mira alrededor,
+    /// Tras unos segundos sin sala crea una sala provisional (8 × 8 m hasta medirla) y, mientras el jugador mira alrededor,
     /// lanza rayos contra la profundidad real (XR_META_environment_raycast, vía ARRaycastManager) y ajusta:
     ///  - el suelo (puntos horizontales más bajos),
     ///  - las cuatro paredes (orientación dominante de las normales verticales y distancia a cada lado),
@@ -22,8 +22,11 @@ namespace SGI.World
     public class FallbackRoom : MonoBehaviour
     {
         const float Wait = 6f;
-        const float DefaultHalf = 2.5f, Height = 2.6f;
-        const int RaysPerFrame = 8;
+        const float DefaultHalf = 4f, Height = 2.8f;
+        // El suelo está al menos a esta distancia por debajo de los ojos (sentado ~1,2 m; de pie ~1,6 m).
+        // Así una mesa, una silla o una carpeta encima de la mesa nunca se toman por el suelo.
+        const float MinEyeAboveFloor = 1.0f, MaxEyeAboveFloor = 2.1f;
+        const int RaysPerFrame = 8, ScanRaysPerFrame = 16; // más rayos mientras se escanea en el inicio
         const int MaxPoints = 4000;
         const float Cell = 0.2f;
 
@@ -32,6 +35,10 @@ namespace SGI.World
         public static int MeasuredWalls { get; private set; }
         public static int FurnitureFound { get; private set; }
         public static int PointCount { get; private set; }
+        /// <summary>Se ven los puntos medidos (mientras se está en el panel de inicio).</summary>
+        public static bool ShowScan { get; set; }
+        /// <summary>El suelo ya se ha medido con el sensor (no es una suposición).</summary>
+        public static bool FloorMeasured { get; private set; }
 
         struct Sample { public Vector3 p, n; }
 
@@ -46,16 +53,22 @@ namespace SGI.World
         SceneSurface m_Floor, m_Ceiling, m_Door;
         readonly SceneSurface[] m_Walls = new SceneSurface[4]; // +X, -X, +Z, -Z
         readonly float[] m_WallDist = { DefaultHalf, DefaultHalf, DefaultHalf, DefaultHalf };
+        readonly bool[] m_WallMeasured = new bool[4];
+        readonly LineRenderer[] m_WallLines = new LineRenderer[4];
+        LineRenderer m_FloorLine;
+        readonly List<LineRenderer> m_FurnitureLines = new List<LineRenderer>();
+        Material m_LineMat;
         readonly List<GameObject> m_Furniture = new List<GameObject>();
         Vector3 m_Center;
         float m_FloorY, m_Yaw;
+        bool m_TrackedFloor;               // el casco da el suelo real en y = 0
         string m_FurnitureKey = "";
         float m_NextFurniture;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
-            IsActive = false; MeasuredWalls = 0; FurnitureFound = 0; PointCount = 0;
+            IsActive = false; MeasuredWalls = 0; FurnitureFound = 0; PointCount = 0; FloorMeasured = false;
             if (Application.isEditor) return;
             new GameObject("FallbackRoom").AddComponent<FallbackRoom>();
         }
@@ -106,6 +119,7 @@ namespace SGI.World
             }
 
             Scan();
+            UpdateLinesVisibility();
             if (Time.time >= m_NextSolve)
             {
                 m_NextSolve = Time.time + 1f;
@@ -137,11 +151,13 @@ namespace SGI.World
             if (cam == null) return;
             Transform head = cam.transform;
 
-            for (int i = 0; i < RaysPerFrame; i++)
+            int rays = ShowScan ? ScanRaysPerFrame : RaysPerFrame;
+            for (int i = 0; i < rays; i++)
             {
                 // Dentro del campo de visión del sensor (la profundidad solo existe donde se mira)
                 float yaw = Random.Range(-35f, 35f);
-                float pitch = Random.Range(-40f, 25f);
+                // La mitad de los rayos van a la parte baja de la vista: sin suelo medido todo lo demás falla
+                float pitch = i % 2 == 0 ? Random.Range(15f, 45f) : Random.Range(-30f, 15f); // + = hacia abajo
                 Vector3 dir = head.rotation * (Quaternion.Euler(pitch, yaw, 0f) * Vector3.forward);
                 m_Hits.Clear();
                 if (!m_Raycaster.Raycast(new Ray(head.position, dir), m_Hits, TrackableType.Depth)) continue;
@@ -154,6 +170,7 @@ namespace SGI.World
                 if (m_Count < MaxPoints) m_Count++;
             }
             PointCount = m_Count;
+            UpdateScanView();
         }
 
         // ================================================================ ajuste de la sala
@@ -163,14 +180,12 @@ namespace SGI.World
             if (m_Count < 30) return;
             bool changed = false;
 
-            // ---- suelo: percentil bajo de los puntos horizontales que miran hacia arriba
-            var ys = new List<float>();
-            for (int i = 0; i < m_Count; i++)
-                if (m_Points[i].n.y > 0.85f) ys.Add(m_Points[i].p.y);
-            if (ys.Count >= 15)
+            // ---- suelo: la capa horizontal más baja con bastantes puntos, y siempre bien por debajo de los ojos.
+            // Antes se cogía un percentil de todos los puntos horizontales: si se miraban más las mesas que el
+            // suelo, el "suelo" quedaba a la altura de la mesa y los zombis andaban por encima del jugador.
+            if (FindFloor(out float floor))
             {
-                ys.Sort();
-                float floor = ys[Mathf.FloorToInt(ys.Count * 0.1f)];
+                FloorMeasured = true;
                 if (Mathf.Abs(floor - m_FloorY) > 0.03f) { m_FloorY = floor; changed = true; }
             }
 
@@ -195,6 +210,16 @@ namespace SGI.World
 
             // ---- distancia a cada pared, con los puntos cuya normal apunta hacia dentro desde ese lado
             var sides = new List<float>[4] { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+            var seen = new List<float>[4] { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+            for (int i = 0; i < m_Count; i++)
+            {
+                var s = m_Points[i];
+                float h = s.p.y - m_FloorY;
+                if (h < 0.1f || h > 2.4f) continue;
+                Vector3 lp = inv * (s.p - m_Center);
+                if (lp.x > 0f) seen[0].Add(lp.x); else seen[1].Add(-lp.x);
+                if (lp.z > 0f) seen[2].Add(lp.z); else seen[3].Add(-lp.z);
+            }
             for (int i = 0; i < m_Count; i++)
             {
                 var s = m_Points[i];
@@ -211,7 +236,20 @@ namespace SGI.World
             int measured = 0;
             for (int k = 0; k < 4; k++)
             {
-                if (sides[k].Count < 8) continue;
+                if (sides[k].Count < 8)
+                {
+                    // Pared aún sin ver: se pone justo detrás de lo más lejano que se ha visto por ese lado
+                    m_WallMeasured[k] = false;
+                    if (seen[k].Count >= 10)
+                    {
+                        seen[k].Sort();
+                        float far = Mathf.Clamp(seen[k][Mathf.FloorToInt(seen[k].Count * 0.95f)] + 0.15f, 1f, 8f);
+                        if (Mathf.Abs(far - m_WallDist[k]) > 0.15f) { m_WallDist[k] = far; changed = true; }
+                    }
+                    continue;
+                }
+                if (!m_WallMeasured[k]) changed = true;
+                m_WallMeasured[k] = true;
                 measured++;
                 sides[k].Sort();
                 // Percentil alto: lo más lejano es la pared; lo cercano pueden ser muebles altos o personas
@@ -229,6 +267,106 @@ namespace SGI.World
             }
         }
 
+        /// <summary>
+        /// Histograma de alturas (5 cm) de los puntos que miran hacia arriba, entre MaxEyeAboveFloor y
+        /// MinEyeAboveFloor por debajo de los ojos. El suelo es la franja más baja con suficientes puntos.
+        /// Si el casco ya da el suelo (XR Origin en modo suelo, y = 0), solo se acepta una medida cercana.
+        /// </summary>
+        bool FindFloor(out float floor)
+        {
+            floor = m_FloorY;
+            var cam = Camera.main;
+            if (cam == null) return false;
+            float eye = cam.transform.position.y;
+            float lo = eye - MaxEyeAboveFloor, hi = eye - MinEyeAboveFloor;
+            const float Bin = 0.05f;
+            int bins = Mathf.CeilToInt((hi - lo) / Bin) + 1;
+            var count = new int[bins];
+            int total = 0;
+            for (int i = 0; i < m_Count; i++)
+            {
+                var s = m_Points[i];
+                if (s.n.y < 0.85f || s.p.y < lo || s.p.y > hi) continue;
+                count[Mathf.Clamp(Mathf.FloorToInt((s.p.y - lo) / Bin), 0, bins - 1)]++;
+                total++;
+            }
+            if (total < 12) return false;
+            int need = Mathf.Max(6, Mathf.RoundToInt(total * 0.08f));
+            for (int b = 0; b < bins; b++)
+            {
+                // Franja de 15 cm (esta y sus vecinas) para no partir el suelo entre dos casillas
+                int n = count[b] + (b + 1 < bins ? count[b + 1] : 0) + (b > 0 ? count[b - 1] : 0);
+                if (n < need) continue;
+                float sum = 0f; int k = 0;
+                float y0 = lo + (b - 1) * Bin, y1 = lo + (b + 2) * Bin;
+                for (int i = 0; i < m_Count; i++)
+                {
+                    var s = m_Points[i];
+                    if (s.n.y < 0.85f || s.p.y < y0 || s.p.y > y1) continue;
+                    sum += s.p.y; k++;
+                }
+                if (k == 0) continue;
+                floor = sum / k;
+                // Con el suelo del casco (y = 0) la medida solo lo afina un poco
+                if (m_TrackedFloor && Mathf.Abs(floor) > 0.25f) { floor = 0f; return false; }
+                return true;
+            }
+            return false;
+        }
+
+        // ---- puntos medidos, para ver qué parte de la sala falta por mirar
+        ParticleSystem m_ScanFx;
+        readonly ParticleSystem.Particle[] m_ScanParticles = new ParticleSystem.Particle[MaxPoints];
+        float m_NextScanView;
+
+        void UpdateScanView()
+        {
+            if (!ShowScan)
+            {
+                if (m_ScanFx != null && m_ScanFx.particleCount > 0) m_ScanFx.Clear();
+                return;
+            }
+            if (Time.unscaledTime < m_NextScanView) return;
+            m_NextScanView = Time.unscaledTime + 0.25f;
+            if (m_ScanFx == null) m_ScanFx = MakeScanFx();
+            for (int i = 0; i < m_Count; i++)
+            {
+                var s = m_Points[i];
+                // Color según lo que es: suelo (verde), muebles (naranja), paredes (azul), resto (gris)
+                float h = s.p.y - m_FloorY;
+                Color c = s.n.y > 0.85f ? (h < 0.12f ? new Color(0.3f, 1f, 0.4f) : new Color(1f, 0.6f, 0.2f))
+                        : Mathf.Abs(s.n.y) < 0.3f && h > 0.9f ? new Color(0.35f, 0.7f, 1f) : new Color(0.75f, 0.75f, 0.75f);
+                c.a = 0.75f;
+                m_ScanParticles[i].position = s.p + s.n * 0.005f;
+                m_ScanParticles[i].startColor = c;
+                m_ScanParticles[i].startSize = 0.025f;
+                m_ScanParticles[i].startLifetime = 10f;
+                m_ScanParticles[i].remainingLifetime = 10f;
+            }
+            m_ScanFx.SetParticles(m_ScanParticles, m_Count);
+        }
+
+        ParticleSystem MakeScanFx()
+        {
+            var go = new GameObject("ScanPoints");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.maxParticles = MaxPoints;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.playOnAwake = false;
+            main.startSpeed = 0f;
+            main.gravityModifier = 0f;
+            var emission = ps.emission;
+            emission.enabled = false;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = new Material(Shader.Find("Sprites/Default")); // siempre incluido en la build
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ps.Play();
+            return ps;
+        }
+
         void LayoutRoom(Quaternion rot)
         {
             m_Frame.SetPositionAndRotation(new Vector3(m_Center.x, m_FloorY, m_Center.z), rot);
@@ -244,6 +382,68 @@ namespace SGI.World
             Place(m_Walls[3], new Vector3(cx, Height / 2f, -nz), WallRot(Vector3.forward), new Vector2(w, Height));
             // Puerta provisional en la pared de enfrente (con la profundidad no se sabe dónde está la real)
             Place(m_Door, new Vector3(cx + Mathf.Min(1.2f, w * 0.3f), 1.0f, pz - 0.02f), WallRot(Vector3.back), new Vector2(0.9f, 2.0f));
+            DrawRoom(px, nx, pz, nz);
+        }
+
+        // ================================================================ sala dibujada (solo en el inicio)
+
+        static readonly Color FloorColor = new Color(0.3f, 1f, 0.4f, 0.9f);
+        static readonly Color WallColor = new Color(0.35f, 0.7f, 1f, 0.9f);
+        static readonly Color GuessColor = new Color(0.7f, 0.7f, 0.7f, 0.3f);
+        static readonly Color FurnitureColor = new Color(1f, 0.6f, 0.2f, 0.95f);
+
+        LineRenderer MakeLine(string name, Transform parent, Color color)
+        {
+            if (m_LineMat == null) m_LineMat = new Material(Shader.Find("Sprites/Default")) { renderQueue = 3050 };
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.sharedMaterial = m_LineMat;
+            lr.useWorldSpace = true;
+            lr.loop = true;
+            lr.widthMultiplier = 0.01f;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.startColor = lr.endColor = color;
+            lr.enabled = ShowScan;
+            return lr;
+        }
+
+        void SetLoop(LineRenderer lr, Color color, params Vector3[] local)
+        {
+            lr.startColor = lr.endColor = color;
+            lr.positionCount = local.Length;
+            for (int i = 0; i < local.Length; i++) lr.SetPosition(i, m_Frame.TransformPoint(local[i]));
+        }
+
+        void DrawRoom(float px, float nx, float pz, float nz)
+        {
+            if (m_FloorLine == null)
+            {
+                m_FloorLine = MakeLine("FloorOutline", m_Room.transform, FloorColor);
+                for (int k = 0; k < 4; k++) m_WallLines[k] = MakeLine("WallOutline" + k, m_Room.transform, WallColor);
+            }
+            const float y = 0.01f, top = 2.0f;
+            SetLoop(m_FloorLine, FloorMeasured ? FloorColor : GuessColor,
+                new Vector3(px, y, pz), new Vector3(-nx, y, pz), new Vector3(-nx, y, -nz), new Vector3(px, y, -nz));
+            SetLoop(m_WallLines[0], m_WallMeasured[0] ? WallColor : GuessColor,
+                new Vector3(px, y, -nz), new Vector3(px, y, pz), new Vector3(px, top, pz), new Vector3(px, top, -nz));
+            SetLoop(m_WallLines[1], m_WallMeasured[1] ? WallColor : GuessColor,
+                new Vector3(-nx, y, -nz), new Vector3(-nx, y, pz), new Vector3(-nx, top, pz), new Vector3(-nx, top, -nz));
+            SetLoop(m_WallLines[2], m_WallMeasured[2] ? WallColor : GuessColor,
+                new Vector3(-nx, y, pz), new Vector3(px, y, pz), new Vector3(px, top, pz), new Vector3(-nx, top, pz));
+            SetLoop(m_WallLines[3], m_WallMeasured[3] ? WallColor : GuessColor,
+                new Vector3(-nx, y, -nz), new Vector3(px, y, -nz), new Vector3(px, top, -nz), new Vector3(-nx, top, -nz));
+        }
+
+        bool m_LinesShown;
+
+        void UpdateLinesVisibility()
+        {
+            if (m_LinesShown == ShowScan) return;
+            m_LinesShown = ShowScan;
+            if (m_FloorLine != null) m_FloorLine.enabled = ShowScan;
+            foreach (var lr in m_WallLines) if (lr != null) lr.enabled = ShowScan;
+            foreach (var lr in m_FurnitureLines) if (lr != null) lr.enabled = ShowScan;
         }
 
         static void Place(SceneSurface s, Vector3 localPos, Quaternion localRot, Vector2 size)
@@ -310,6 +510,7 @@ namespace SGI.World
 
             foreach (var go in m_Furniture) Destroy(go);
             m_Furniture.Clear();
+            m_FurnitureLines.Clear();
             int layer = LayerMask.NameToLayer(Layers.Furniture);
             foreach (var b in boxes)
             {
@@ -324,6 +525,21 @@ namespace SGI.World
                 var type = b.h < 0.55f ? SurfaceType.Seat : b.h < 0.95f ? SurfaceType.Table : SurfaceType.Storage;
                 go.AddComponent<SceneSurface>().Configure(type, SceneSurface.Shape.Box, size, Vector3.zero);
                 m_Furniture.Add(go);
+
+                // Contorno de la cima y del pie del mueble (se ve en el inicio, mientras se escanea)
+                var hx = size2.x * 0.5f; var hz = size2.y * 0.5f; var hy = b.h * 0.5f;
+                var topLine = MakeLine("Outline", go.transform, FurnitureColor);
+                var footLine = MakeLine("OutlineFoot", go.transform, FurnitureColor);
+                var gt = go.transform;
+                topLine.positionCount = footLine.positionCount = 4;
+                Vector3[] c = { new Vector3(hx, 0f, hz), new Vector3(-hx, 0f, hz), new Vector3(-hx, 0f, -hz), new Vector3(hx, 0f, -hz) };
+                for (int j = 0; j < 4; j++)
+                {
+                    topLine.SetPosition(j, gt.TransformPoint(c[j] + Vector3.up * hy));
+                    footLine.SetPosition(j, gt.TransformPoint(c[j] - Vector3.up * (hy - 0.01f)));
+                }
+                m_FurnitureLines.Add(topLine);
+                m_FurnitureLines.Add(footLine);
             }
             FurnitureFound = m_Furniture.Count;
         }
@@ -340,7 +556,8 @@ namespace SGI.World
             m_Center = new Vector3(c.x, 0f, c.z);
             // XR Origin en modo suelo: y = 0 es el suelo real y la cabeza está a ~1,6 m. Si el casco no da el suelo
             // (la cabeza sale cerca de y = 0), se supone 1,6 m por debajo de los ojos hasta medirlo.
-            m_FloorY = c.y > 1.0f ? 0f : c.y - 1.6f;
+            m_TrackedFloor = c.y > 1.0f;
+            m_FloorY = m_TrackedFloor ? 0f : c.y - 1.6f;
 
             m_Room = new GameObject("FallbackRoomGeometry");
             m_Room.transform.SetParent(transform, false);

@@ -23,6 +23,13 @@ namespace SGI.Player
         /// <summary>El rayo de la mano está sobre un botón.</summary>
         public static bool IsPointing => s_Instance != null && s_Instance.m_Hovered != null;
 
+        static int s_SuppressFrame = -10;
+        /// <summary>
+        /// El menú de la muñeca tiene la mano derecha cerca y gestiona él el pellizco: el rayo no se dibuja ni pulsa
+        /// (si no, un pellizco pulsaría dos botones). Hay que llamarlo cada frame.
+        /// </summary>
+        public static void Suppress() => s_SuppressFrame = Time.frameCount;
+
         LineRenderer m_Line;
         Transform m_Dot;
         MenuButton m_Hovered;
@@ -79,6 +86,13 @@ namespace SGI.Player
             var cam = Camera.main;
             var r = det != null ? det.GetState(HandSide.Right) : null;
             if (r == null || !r.isTracked || cam == null || m_UiMask == 0) { SetHover(null); Hide(); m_Pinching = false; return; }
+            if (Time.frameCount - s_SuppressFrame <= 1)
+            {
+                // Se sigue el estado del pellizco: al dejar de ceder no debe contar como un clic nuevo
+                m_Pinching = m_Pinching ? r.pinchDistance < PinchOff : r.pinchDistance < PinchOn;
+                SetHover(null); Hide();
+                return;
+            }
 
             // Hombro derecho aproximado: un poco por debajo y a la derecha de la cabeza (solo con el giro horizontal)
             Transform head = cam.transform;

@@ -31,6 +31,7 @@ namespace SGI.Player
         public PokePanel ResultsPanel { get; private set; }
         public MenuButton FreeButton { get; private set; }
         public MenuButton WavesButton { get; private set; }
+        public MenuButton ScanButton { get; private set; }
         public MenuButton RetryButton { get; private set; }
         public MenuButton HomeButton { get; private set; }
         public string RoomStatus => m_RoomText != null ? m_RoomText.text : "";
@@ -87,9 +88,11 @@ namespace SGI.Player
             m_RoomText = p.AddText("Buscando la sala...", 0.095f, 0.55f, Color.white);
             p.AddText("Pistola: índice estirado y baja el pulgar · Rayo: junta las manos y empuja\n" +
                       "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
-            FreeButton = p.AddButton("Modo libre", -0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Sandbox));
-            WavesButton = p.AddButton("Oleadas", 0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Waves));
-            p.AddText("Toca un botón con la punta del índice derecho", -0.215f, 0.45f, new Color(0.6f, 0.65f, 0.7f));
+            FreeButton = p.AddButton("Modo libre", -0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Sandbox));
+            WavesButton = p.AddButton("Oleadas", 0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Waves));
+            // Abre el escaneo de la sala de Meta sin salir del juego (paredes, puerta y muebles reales)
+            ScanButton = p.AddButton("Escanear sala (Meta)", 0f, -0.185f, 0.44f, 0.065f, MetaRoomSetup.Request);
+            p.AddText("Apunta a un botón con la mano derecha y pellizca (o tócalo con el índice)", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));
             StartPanel = p;
         }
 
@@ -208,6 +211,8 @@ namespace SGI.Player
         {
             HookDirector();
             if (Current == Phase.Start) UpdateRoomStatus();
+            // En el panel de inicio se ven los puntos que mide el sensor, para saber qué falta por mirar
+            FallbackRoom.ShowScan = Current == Phase.Start;
 
             // Editor: Intro pulsa el primer botón del panel visible
             var kb = Keyboard.current;
@@ -223,8 +228,12 @@ namespace SGI.Player
             if (m_RoomText == null) return;
             if (FallbackRoom.IsActive)
             {
-                m_RoomText.text = $"Midiendo la sala con el sensor: {FallbackRoom.MeasuredWalls}/4 paredes, {FallbackRoom.FurnitureFound} muebles\n" +
-                                  "Mira despacio a las paredes, al suelo y a los muebles antes de empezar.";
+                string floor = FallbackRoom.FloorMeasured ? "suelo medido" : "mira al suelo";
+                string meta = MetaRoomSetup.LastMessage;
+                m_RoomText.text = $"Midiendo la sala con el sensor: {floor}, {FallbackRoom.MeasuredWalls}/4 paredes, {FallbackRoom.FurnitureFound} muebles\n" +
+                                  (string.IsNullOrEmpty(meta)
+                                      ? "Gira despacio mirando suelo, paredes y muebles: se dibujan en verde, azul y naranja."
+                                      : meta);
                 m_RoomText.color = new Color(1f, 0.85f, 0.4f);
             }
             else if (RoomModel.HasData)

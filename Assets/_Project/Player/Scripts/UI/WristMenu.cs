@@ -9,7 +9,9 @@ namespace SGI.Player
 {
     /// <summary>
     /// B7a · Menú en la muñeca izquierda.
-    /// Se abre mirándose la palma izquierda y se pulsa con la punta del índice derecho.
+    /// Se abre mirándose la palma izquierda y se pulsa con un pellizco de la mano derecha (pulgar + índice):
+    /// el botón más cercano a los dedos se ilumina y crece, y un punto marca dónde se pulsa. Con el menú fijado
+    /// y lejos, también vale apuntar con el rayo de la mano (PinchPointer) y pellizcar.
     /// El botón "Fijar" lo deja flotando en el sitio para usarlo con calma.
     /// En el editor: Q (mantener) lo abre, M lo fija/suelta y se pulsa con el clic izquierdo del ratón.
     /// Todas las opciones escriben en GameSettings (contrato con A).
@@ -25,6 +27,19 @@ namespace SGI.Player
         [SerializeField] float followSpeed = 14f;
         [Tooltip("Separación del panel respecto a la palma izquierda (arriba, en metros).")]
         [SerializeField] float heightAbovePalm = 0.15f;
+        [Tooltip("Pulsar también tocando con la punta del índice (además del pellizco). Apagado: al acercar la mano " +
+                 "para pellizcar se pulsaban botones sin querer.")]
+        [SerializeField] bool pokeToo = false;
+
+        // Pellizco: se cierra por debajo de PinchOn y se suelta por encima de PinchOff (sin dobles clics)
+        const float PinchOn = 0.025f, PinchOff = 0.045f;
+        const float PinchReach = 0.08f;   // distancia máxima de los dedos al plano del menú
+        const float PinchMagnet = 0.025f; // los dedos pueden quedarse hasta 2,5 cm fuera del botón
+        const float PinchGrace = 0.25f;   // el botón elegido se mantiene un instante si la mano tiembla
+        MenuButton m_PinchTarget;
+        bool m_Pinching;
+        float m_PinchLost;
+        Transform m_Cursor;
 
         const float Width = 0.31f;
         const float RowH = 0.03f;
@@ -91,6 +106,7 @@ namespace SGI.Player
                 get = () => S.waveBreak, set = v => { S.waveBreak = v; Changed(); }, format = v => $"{v:0} s" });
             modo.rows.Add(new StepRow { label = "Volumen", min = 0f, max = 1f, step = 0.1f,
                 get = () => S.sfxVolume, set = v => { S.sfxVolume = v; Changed(); }, format = v => $"{v * 100:0} %" });
+            modo.rows.Add(new ActionRow { label = "Sala", button = "Escanear (Meta)", action = MetaRoomSetup.Request });
             modo.rows.Add(new StepRow { label = "Dificultad inicial", min = 1, max = 10, step = 1,
                 get = () => S.startDifficulty, set = v => { S.startDifficulty = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
 
@@ -332,7 +348,7 @@ namespace SGI.Player
                 }
                 case StepRow s:
                 {
-                    float bw = 0.026f;
+                    float bw = 0.032f; // + y − más anchos: más fáciles de elegir
                     var minus = AddContentButton("Minus", new Vector3(cx - ctrlW / 2 + bw / 2, y, -0.003f), new Vector2(bw, size.y));
                     minus.getLabel = () => "−";
                     minus.onPress = () => s.set(Mathf.Clamp(Snap(s.get() - s.step, s.step), s.min, s.max));
@@ -393,7 +409,12 @@ namespace SGI.Player
             ApplyTimeScale();
             if (m_Panel != null) m_Panel.gameObject.SetActive(open);
             if (open) PlaceAtHand(snap: true);
-            else Pinned = false;
+            else
+            {
+                Pinned = false;
+                SetPinchTarget(null);
+                m_Pinching = false;
+            }
             OpenChanged?.Invoke(open);
         }
 
@@ -426,15 +447,105 @@ namespace SGI.Player
                 if (palmToFace && !fingerNear) PlaceAtHand(snap: false);
             }
 
-            foreach (var b in m_Buttons.ToArray())
-            {
-                if (b == null) continue;
-                Vector3 tipLocal = hasTip ? m_Panel.InverseTransformPoint(detector.GetState(HandSide.Right).indexTip) : Vector3.zero;
-                Vector3 btnLocal = b.transform.parent == m_Panel ? Vector3.zero : m_Content.localPosition;
-                if (b.UpdateTouch(tipLocal - btnLocal, hasTip)) break; // un botón por frame
-            }
+            UpdatePinch(fingerNear);
+            if (pokeToo || Application.isEditor)
+                foreach (var b in m_Buttons.ToArray())
+                {
+                    if (b == null) continue;
+                    Vector3 tipLocal = hasTip ? m_Panel.InverseTransformPoint(detector.GetState(HandSide.Right).indexTip) : Vector3.zero;
+                    Vector3 btnLocal = b.transform.parent == m_Panel ? Vector3.zero : m_Content.localPosition;
+                    if (b.UpdateTouch(tipLocal - btnLocal, hasTip)) break; // un botón por frame
+                }
 
             HandleMouse();
+        }
+
+        /// <summary>
+        /// Pellizco directo: el botón más cercano al punto entre el pulgar y el índice queda elegido (se ilumina y
+        /// crece) y al juntar los dedos se pulsa. Se elige antes de cerrar los dedos y queda fijado mientras se
+        /// pellizca, porque al cerrar la mano los dedos se mueven un poco.
+        /// </summary>
+        void UpdatePinch(bool handNear)
+        {
+            var r = detector.GetState(HandSide.Right);
+            if (r == null || !r.isTracked) { SetPinchTarget(null); m_Pinching = false; ShowCursor(false, Vector3.zero); return; }
+
+            Vector3 p = (r.thumbTip + r.indexTip) * 0.5f;
+            bool pinchNow = m_Pinching ? r.pinchDistance < PinchOff : r.pinchDistance < PinchOn;
+            if (!m_Pinching)
+            {
+                var best = NearestButton(p);
+                if (best != null) { SetPinchTarget(best); m_PinchLost = 0f; }
+                else if (m_PinchTarget != null && (m_PinchLost += Time.unscaledDeltaTime) > PinchGrace) SetPinchTarget(null);
+            }
+            if (pinchNow && !m_Pinching && m_PinchTarget != null) m_PinchTarget.Press();
+            m_Pinching = pinchNow;
+
+            // La mano derecha está trabajando en el menú: el rayo de la mano cede
+            if (handNear || m_PinchTarget != null) PinchPointer.Suppress();
+
+            if (m_PinchTarget != null)
+            {
+                // Punto sobre el botón: dónde cae el pellizco (dentro del botón, aunque los dedos estén al lado)
+                Vector3 local = m_PinchTarget.transform.InverseTransformPoint(p);
+                Vector2 half = m_PinchTarget.size * 0.5f;
+                local.x = Mathf.Clamp(local.x, -half.x, half.x);
+                local.y = Mathf.Clamp(local.y, -half.y, half.y);
+                local.z = -0.006f;
+                ShowCursor(true, m_PinchTarget.transform.TransformPoint(local));
+            }
+            else ShowCursor(false, Vector3.zero);
+        }
+
+        MenuButton NearestButton(Vector3 p)
+        {
+            MenuButton best = null;
+            float bestScore = float.MaxValue;
+            foreach (var b in m_Buttons)
+            {
+                if (b == null || !b.isActiveAndEnabled) continue;
+                Vector3 l = b.transform.InverseTransformPoint(p);
+                if (l.z > 0.02f || l.z < -PinchReach) continue;       // delante del botón (z negativa = hacia el usuario)
+                float dx = Mathf.Max(0f, Mathf.Abs(l.x) - b.size.x * 0.5f);
+                float dy = Mathf.Max(0f, Mathf.Abs(l.y) - b.size.y * 0.5f);
+                float planar = Mathf.Sqrt(dx * dx + dy * dy);
+                if (planar > PinchMagnet) continue;
+                // Dentro del botón gana el más centrado; fuera, el más cercano
+                float center = new Vector2(l.x / Mathf.Max(0.01f, b.size.x), l.y / Mathf.Max(0.01f, b.size.y)).magnitude * 0.01f;
+                float score = planar + center + Mathf.Abs(l.z) * 0.2f;
+                if (score < bestScore) { bestScore = score; best = b; }
+            }
+            return best;
+        }
+
+        void SetPinchTarget(MenuButton b)
+        {
+            if (m_PinchTarget == b) return;
+            if (m_PinchTarget != null) m_PinchTarget.PinchHover = false;
+            m_PinchTarget = b;
+            if (b != null) b.PinchHover = true;
+        }
+
+        void ShowCursor(bool show, Vector3 pos)
+        {
+            if (m_Cursor == null)
+            {
+                if (!show) return;
+                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = "PinchCursor";
+                Destroy(go.GetComponent<Collider>());
+                go.transform.SetParent(m_Panel, false);
+                var mat = new Material(Shader.Find("Sprites/Default")) { renderQueue = 3103, color = new Color(1f, 1f, 1f, 0.9f) };
+                var cr = go.GetComponent<Renderer>();
+                cr.sharedMaterial = mat;
+                cr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                m_Cursor = go.transform;
+            }
+            m_Cursor.gameObject.SetActive(show);
+            if (!show) return;
+            m_Cursor.position = pos;
+            float s = m_Pinching ? 0.006f : 0.01f;
+            m_Cursor.localScale = Vector3.one * s;
         }
 
         bool FingerNearPanel(out Vector3 tipInPanel, out bool hasTip)

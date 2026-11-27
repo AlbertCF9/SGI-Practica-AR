@@ -25,16 +25,31 @@ namespace SGI.Player
 
         public bool Visible => gameObject.activeSelf;
 
-        /// <summary>Paneles a la vista (inicio, resultados): mientras haya alguno, los poderes no disparan.</summary>
-        public static int VisibleCount { get; private set; }
-
+        /// <summary>Paneles a la vista (inicio, resultados).</summary>
+        public static int VisibleCount => s_Visible.Count;
         static readonly List<PokePanel> s_Visible = new List<PokePanel>();
+
         /// <summary>Paneles a la vista ahora mismo (para que el pellizco elija entre sus botones).</summary>
         public static IReadOnlyList<PokePanel> VisiblePanels => s_Visible;
         public IReadOnlyList<MenuButton> Buttons => m_Buttons;
 
-        void OnEnable() { VisibleCount++; s_Visible.Add(this); }
-        void OnDisable() { VisibleCount = Mathf.Max(0, VisibleCount - 1); s_Visible.Remove(this); }
+        void OnEnable() { if (!s_Visible.Contains(this)) s_Visible.Add(this); }
+        void OnDisable() => s_Visible.Remove(this);
+
+        /// <summary>
+        /// La mano está cerca de un panel visible (pulsando sus botones): mientras tanto la pistola no dispara.
+        /// Lejos del panel sí se puede disparar.
+        /// </summary>
+        public static bool IsNear(Vector3 point, float distance = 0.2f)
+        {
+            foreach (var p in s_Visible)
+            {
+                if (p == null) continue;
+                Vector3 l = p.transform.InverseTransformPoint(point); // panel: x ancho, y alto, z grosor
+                if (Mathf.Abs(l.z) < distance && Mathf.Abs(l.x) < p.m_Width * 0.5f + 0.1f && Mathf.Abs(l.y) < 0.5f) return true;
+            }
+            return false;
+        }
 
         public static PokePanel Create(string name, Transform parent, Material panelMat, Material buttonMat, float width, float height)
         {

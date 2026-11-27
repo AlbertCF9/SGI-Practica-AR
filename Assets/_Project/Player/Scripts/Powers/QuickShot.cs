@@ -234,8 +234,10 @@ namespace SGI.Player
             if (m_Bolts == null || detector == null) return false;
             // Mientras se usa un menú o un panel (o se apunta a un botón) la pistola no dispara: hacer la pistola
             // con el índice para pulsar botones no debe soltar disparos, tampoco con el disparo automático
-            if (WristMenu.AnyOpen || PinchPointer.IsPointing || PokePanel.VisibleCount > 0) return false;
+            if (WristMenu.AnyOpen || PinchPointer.IsPointing) return false;
             int i = (int)side;
+            var hs = detector.GetState(side);
+            if (hs != null && PokePanel.IsNear(hs.indexTip)) return false;
             var settings = GameSettings.Instance;
             if (m_Cooldown[i] > 0f) return false;
             if (detector.GetPose(side) != HandPose.FingerGun) return false;

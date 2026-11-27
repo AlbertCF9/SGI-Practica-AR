@@ -271,6 +271,13 @@ namespace SGI.World
             return ZombieSpawner.Spawn(pos) != null;
         }
 
+        /// <summary>Cierra los portales que estaban avisando sin que salga su zombi (al parar la partida).</summary>
+        public static void CancelPending()
+        {
+            if (Instance == null) return;
+            foreach (var p in Instance.m_Portals) p.ForceClose();
+        }
+
         /// <summary>Cierra todos los portales durante unos segundos (contrato con B: ataque definitivo).</summary>
         public static void CloseAll(float seconds)
         {
