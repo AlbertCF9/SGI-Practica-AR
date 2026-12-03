@@ -27,6 +27,20 @@ namespace SGI.Player
         [SerializeField] float roomWait = 4f;
 
         public Phase Current { get; private set; } = Phase.Start;
+
+        /// <summary>
+        /// Poderes activos. Con el panel de inicio o de resultados delante, los gestos de poder no hacen nada:
+        /// la mano solo sirve para apuntar y pellizcar (clic) en los botones.
+        /// </summary>
+        public static bool PowersEnabled
+        {
+            get
+            {
+                var f = Instance;
+                if (f == null) return true;
+                return !(f.StartPanel != null && f.StartPanel.Visible) && !(f.ResultsPanel != null && f.ResultsPanel.Visible);
+            }
+        }
         public PokePanel StartPanel { get; private set; }
         public PokePanel ResultsPanel { get; private set; }
         public MenuButton FreeButton { get; private set; }

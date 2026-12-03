@@ -95,6 +95,7 @@ namespace SGI.EditorTools
                     if (RoomNavMesh.IsReady && T > 1.0)
                     {
                         Check("B10: el panel de inicio aparece al arrancar", flow.StartPanel.Visible && flow.Current == GameFlow.Phase.Start);
+                        Check("B10: con el panel de inicio los poderes están desactivados (solo pellizco)", !GameFlow.PowersEnabled);
                         Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala Meta"));
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
                         Check($"B11: volumen general aplicado ({AudioListener.volume:0.00})",
@@ -111,6 +112,7 @@ namespace SGI.EditorTools
                     {
                         Check("B10: el botón Oleadas empieza la partida", dir.Running && dir.Mode == GameMode.Waves && flow.Current == GameFlow.Phase.Playing);
                         Check("B10: el panel de inicio se oculta", !flow.StartPanel.Visible);
+                        Check("B10: en partida los poderes vuelven a funcionar", GameFlow.PowersEnabled);
                         Check($"B9: el HUD muestra la oleada ({hud.TopText})", hud.Visible && hud.TopText.StartsWith("OLEADA 1"));
                         Check("B10: en oleadas no se reaparece solo", !PlayerHealth.Instance.AutoRespawn);
                         Next();

@@ -106,7 +106,7 @@ namespace SGI.Player
             if (detector == null || cam == null) return;
             float dt = Time.deltaTime;
 
-            bool pose = IsShieldPose(detector.GetState(HandSide.Left), detector.GetState(HandSide.Right), cam.transform);
+            bool pose = GameFlow.PowersEnabled && IsShieldPose(detector.GetState(HandSide.Left), detector.GetState(HandSide.Right), cam.transform);
             m_PoseTime = pose ? m_PoseTime + dt : 0f;
             if (m_Cooldown > 0f) m_Cooldown -= dt;
 

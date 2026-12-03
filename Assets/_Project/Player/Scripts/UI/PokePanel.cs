@@ -133,7 +133,11 @@ namespace SGI.Player
                 Vector3 toPanel = Vector3.ProjectOnPlane(transform.position - cam.transform.position, Vector3.up);
                 bool turned = Vector3.Angle(fwd, toPanel) >= 45f;
                 bool far = toPanel.magnitude > m_Distance + 0.5f;
-                if (!turned && !far) return;
+                // Al arrancar, la cámara puede estar aún en el origen (y = 0, el suelo) mientras se pide el permiso
+                // de la sala y empieza el seguimiento: si luego la cabeza sube, el panel sube con ella
+                float dy = Mathf.Abs(transform.position.y - (cam.transform.position.y - 0.1f));
+                bool wrongHeight = dy > 0.3f;
+                if (!turned && !far && !wrongHeight) return;
             }
 
             Vector3 target = cam.transform.position + fwd * m_Distance - Vector3.up * 0.1f;
