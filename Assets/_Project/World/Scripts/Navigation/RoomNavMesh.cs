@@ -18,6 +18,8 @@ namespace SGI.World
         public static RoomNavMesh Instance { get; private set; }
         /// <summary>Hay NavMesh lista para calcular rutas.</summary>
         public static bool IsReady { get; private set; }
+        /// <summary>Área caminable de la última construcción (m²); -1 si aún no ha terminado ninguna.</summary>
+        public static float LastWalkable { get; private set; } = -1f;
         public static bool CanPlay => IsReady && (Application.isEditor || RoomModel.HasRealLayout);
         /// <summary>Se avisa cada vez que termina una construcción (PortalManager recalcula los puntos).</summary>
         public static event Action Built;
@@ -75,8 +77,9 @@ namespace SGI.World
             {
                 if (!m_Op.isDone) return;
                 m_Op = null;
-                IsReady = m_PendingAt < 0f && WalkableArea() > 0.1f;
-                Debug.Log($"[SGI] NavMesh: ready={IsReady}, floor={RoomModel.FloorArea:0.0} m2, walkable={WalkableArea():0.0} m2");
+                LastWalkable = WalkableArea();
+                IsReady = m_PendingAt < 0f && LastWalkable > 0.1f;
+                Debug.Log($"[SGI] NavMesh: ready={IsReady}, floor={RoomModel.FloorArea:0.0} m2, walkable={LastWalkable:0.0} m2");
                 BuildCount++;
                 Built?.Invoke();
             }

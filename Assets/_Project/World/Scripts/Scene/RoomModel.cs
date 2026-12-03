@@ -88,16 +88,25 @@ namespace SGI.World
         {
             get
             {
-                int walls = 0;
-                bool floor = false;
-                foreach (var s in s_Surfaces)
-                {
-                    if (s == null || s.GetComponentInParent<FallbackRoom>() != null) continue;
-                    if (!Application.isEditor && s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() == null) continue;
-                    if (s.Type == SurfaceType.Floor && s.Size.x * s.Size.y > 0.5f) floor = true;
-                    if (s.Type == SurfaceType.Wall) walls++;
-                }
-                return floor && walls >= 3;
+                RealLayoutStats(out float floorArea, out int walls);
+                return floorArea > 0.5f && walls >= 3;
+            }
+        }
+
+        /// <summary>
+        /// Lo que hay de sala real (planos de Meta, no la sala medida): el terra más grande (m²) y el número de
+        /// paredes. HasRealLayout pide terra &gt; 0,5 m² y 3 paredes; el panel de inicio lo enseña para saber qué falta.
+        /// </summary>
+        public static void RealLayoutStats(out float floorArea, out int walls)
+        {
+            floorArea = 0f;
+            walls = 0;
+            foreach (var s in s_Surfaces)
+            {
+                if (s == null || s.GetComponentInParent<FallbackRoom>() != null) continue;
+                if (!Application.isEditor && s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() == null) continue;
+                if (s.Type == SurfaceType.Floor) floorArea = Mathf.Max(floorArea, s.Size.x * s.Size.y);
+                if (s.Type == SurfaceType.Wall) walls++;
             }
         }
 

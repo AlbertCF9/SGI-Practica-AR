@@ -15,11 +15,20 @@ namespace SGI.EditorTools
         public const string Output = "Builds/AulaZero.apk";
 
         [MenuItem("SGI/Compilar APK para las gafas")]
-        public static void BuildApk() => Build(false);
+        public static void BuildApk() => Build(false, false);
 
-        public static void BuildApkBatch() => Build(true);
+        /// <summary>
+        /// APK depurable. Las gafas dan ERROR_PACKAGE_UNTRUSTED (-10035) a las apps de release instaladas por adb:
+        /// la sala escaneada no llega al juego. Con Development Build sí se considera de confianza.
+        /// </summary>
+        [MenuItem("SGI/Compilar APK para las gafas (Development)")]
+        public static void BuildApkDevelopment() => Build(false, true);
 
-        static void Build(bool batch)
+        public static void BuildApkBatch() => Build(true, false);
+
+        public static void BuildApkDevelopmentBatch() => Build(true, true);
+
+        static void Build(bool batch, bool development)
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
@@ -31,7 +40,7 @@ namespace SGI.EditorTools
                 locationPathName = Output,
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
-                options = BuildOptions.None,
+                options = development ? BuildOptions.Development : BuildOptions.None,
             };
             var report = BuildPipeline.BuildPlayer(options);
             var s = report.summary;

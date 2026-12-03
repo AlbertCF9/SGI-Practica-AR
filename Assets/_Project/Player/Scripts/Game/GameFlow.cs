@@ -224,6 +224,23 @@ namespace SGI.Player
             }
         }
 
+        /// <summary>Qué falta exactamente para poder jugar: suelo, paredes o la NavMesh.</summary>
+        static string MissingRoomText()
+        {
+            RoomModel.RealLayoutStats(out float floor, out int walls);
+            string floorTxt = floor > 0.5f ? $"suelo sí ({floor:0.0} m2)" : (floor > 0f ? $"suelo pequeño ({floor:0.0} m2, mín. 0,5)" : "suelo NO");
+            string wallTxt = $"paredes {walls}/3";
+            string navTxt;
+            if (floor <= 0.5f || walls < 3) navTxt = "rutas: esperando la sala";
+            else if (RoomNavMesh.LastWalkable < 0f) navTxt = "rutas: calculando...";
+            else if (RoomNavMesh.LastWalkable <= 0.1f) navTxt = $"rutas NO ({RoomNavMesh.LastWalkable:0.0} m2 caminables)";
+            else navTxt = $"rutas: {RoomNavMesh.LastWalkable:0.0} m2, ajustando...";
+            string hint = floor <= 0.5f || walls < 3
+                ? "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\n(o pulsa Escanear sala). Si ya lo hiciste, revisa el permiso de datos espaciales."
+                : "La sala está, pero las rutas aún no están listas: espera unos segundos.";
+            return $"Sala de Meta: {floorTxt} · {wallTxt} · {navTxt}\n{hint}";
+        }
+
         void UpdateRoomStatus()
         {
             if (m_RoomText == null) return;
@@ -247,7 +264,7 @@ namespace SGI.Player
             }
             else if (Time.time - m_StartTime > roomWait)
             {
-                m_RoomText.text = "Esperando suelo, paredes y rutas de Meta. En las gafas: Ajustes › Entorno físico ›\nConfiguración del espacio (marca paredes, puerta y muebles)";
+                m_RoomText.text = MissingRoomText();
                 m_RoomText.color = new Color(1f, 0.75f, 0.3f);
             }
         }
