@@ -110,6 +110,7 @@ namespace SGI.Player
 
         void Begin(GameMode mode)
         {
+            if (!Application.isEditor && !RoomNavMesh.CanPlay) { UpdateRoomStatus(); return; }
             HookDirector();
             var s = GameSettings.Instance;
             if (s.mode != mode) { s.mode = mode; s.NotifyChanged(); }
@@ -236,17 +237,17 @@ namespace SGI.Player
                                       : meta);
                 m_RoomText.color = new Color(1f, 0.85f, 0.4f);
             }
-            else if (RoomModel.HasData)
+            else if (RoomNavMesh.CanPlay)
             {
                 int surfaces = RoomModel.Surfaces.Count, furniture = 0;
                 foreach (var _ in RoomModel.Furniture()) furniture++;
                 bool door = RoomModel.MainDoor() != null;
-                m_RoomText.text = $"Sala detectada: {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
+                m_RoomText.text = $"Sala Meta: {RoomModel.FloorArea:0.0} m2; {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
                 m_RoomText.color = new Color(0.45f, 1f, 0.55f);
             }
             else if (Time.time - m_StartTime > roomWait)
             {
-                m_RoomText.text = "No se detecta la sala. En las gafas: Ajustes › Entorno físico ›\nConfiguración del espacio (marca paredes, puerta y muebles)";
+                m_RoomText.text = "Esperando suelo, paredes y rutas de Meta. En las gafas: Ajustes › Entorno físico ›\nConfiguración del espacio (marca paredes, puerta y muebles)";
                 m_RoomText.color = new Color(1f, 0.75f, 0.3f);
             }
         }

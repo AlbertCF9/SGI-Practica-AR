@@ -95,7 +95,7 @@ namespace SGI.EditorTools
                     if (RoomNavMesh.IsReady && T > 1.0)
                     {
                         Check("B10: el panel de inicio aparece al arrancar", flow.StartPanel.Visible && flow.Current == GameFlow.Phase.Start);
-                        Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala detectada"));
+                        Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala Meta"));
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
                         Check($"B11: volumen general aplicado ({AudioListener.volume:0.00})",
                               Mathf.Approximately(AudioListener.volume, GameSettings.Instance.sfxVolume));

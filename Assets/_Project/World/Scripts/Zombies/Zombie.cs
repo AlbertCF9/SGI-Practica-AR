@@ -181,7 +181,7 @@ namespace SGI.World
                 Vector3 n = dist > 0.001f ? d / dist : (m_SepId > o.m_SepId ? transform.right : -transform.right);
                 push += n * (1f - dist / r);
             }
-            if (push.sqrMagnitude > 0f) transform.position += Vector3.ClampMagnitude(push, 1f) * (0.9f * dt);
+            if (push.sqrMagnitude > 0f) MoveSafely(Vector3.ClampMagnitude(push, 1f) * (0.9f * dt));
         }
 
         void Awake()
@@ -344,7 +344,7 @@ namespace SGI.World
             {
                 // Reacción al golpe: retrocede un poco y echa el cuerpo atrás
                 Vector3 push = info.direction; push.y = 0f;
-                if (push.sqrMagnitude > 0.001f) transform.position += push.normalized * Mathf.Min(0.08f, info.amount * 0.003f);
+                if (push.sqrMagnitude > 0.001f) MoveSafely(push.normalized * Mathf.Min(0.08f, info.amount * 0.003f));
                 m_Anim.TriggerHit();
             }
             if (m_Health <= 0f)
@@ -475,22 +475,27 @@ namespace SGI.World
             transform.rotation = instant ? rot : Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 6f);
         }
 
+        void MoveSafely(Vector3 delta)
+        {
+            if (RoomNavMesh.TryMove(transform.position, delta, out var next)) transform.position = next;
+        }
+
         void UpdateWalking(float dt)
         {
             float dist = DistanceToTarget(out Vector3 straight);
 
             if (dist > stopDistance)
             {
-                if (UpdateFurnitureBehaviour(dt, dist, straight)) return;
+                if (Application.isEditor && UpdateFurnitureBehaviour(dt, dist, straight)) return;
 
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
-                if (dir.sqrMagnitude < 0.0001f) DistanceToTarget(out dir);
+                if (dir.sqrMagnitude < 0.0001f) return;
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
                 // Arranca poco a poco (tras levantarse o atacar) y avanza a tirones, al ritmo de sus pasos
                 float ramp = Mathf.Clamp01(m_StateTime / 0.35f);
                 float gait = IsCrawler ? 1f : m_Anim.Gait;
-                transform.position += dir * Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance);
+                MoveSafely(dir * Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance));
             }
             else
             {

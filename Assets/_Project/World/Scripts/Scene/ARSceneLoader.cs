@@ -35,10 +35,10 @@ namespace SGI.World
 
         void OnEnable()
         {
-            RequestScenePermission();
             if (planeManager != null) planeManager.trackablesChanged.AddListener(OnPlanesChanged);
             if (boundingBoxManager != null) boundingBoxManager.trackablesChanged.AddListener(OnBoxesChanged);
             if (meshManager != null) meshManager.meshesChanged += OnMeshesChanged;
+            RequestScenePermission();
         }
 
         void OnDisable()
@@ -55,10 +55,20 @@ namespace SGI.World
         void RequestScenePermission()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) return;
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) { RestartManagers(); return; }
+            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, FindFirstObjectByType<AROcclusionManager>() })
+                if (b != null) b.enabled = false;
             var callbacks = new UnityEngine.Android.PermissionCallbacks();
             callbacks.PermissionGranted += _ => RestartManagers();
+            callbacks.PermissionDenied += _ => Debug.LogWarning("[SGI] Spatial permission denied; game blocked.");
             UnityEngine.Android.Permission.RequestUserPermission(ScenePermission, callbacks);
+#endif
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (focus && UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) RestartManagers();
 #endif
         }
 
@@ -95,7 +105,7 @@ namespace SGI.World
                 new Vector3(plane.centerInPlaneSpace.x, 0f, plane.centerInPlaneSpace.y));
 
             plane.gameObject.layer = m_LayerMesh;
-            if (verbose) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
+            if (verbose || type == SurfaceType.Floor) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
         }
 
         // ------------------------------------------------------------------ cajas de muebles
@@ -135,7 +145,7 @@ namespace SGI.World
                 foreach (var mf in args.updated) ApplyMesh(mf);
             if (args.removed != null)
                 foreach (var mf in args.removed)
-                    if (mf != null && mf.TryGetComponent(out MeshRenderer r)) RoomModel.UnregisterMesh(r);
+                    if (mf != null && mf.TryGetComponent(out MeshRenderer r)) { RoomModel.UnregisterMesh(r); if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f); }
         }
 
         void ApplyMesh(MeshFilter mf)
@@ -143,6 +153,7 @@ namespace SGI.World
             if (mf == null) return;
             mf.gameObject.layer = m_LayerMesh;
             if (mf.TryGetComponent(out MeshRenderer r)) RoomModel.RegisterMesh(r);
+            if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f);
         }
     }
 }

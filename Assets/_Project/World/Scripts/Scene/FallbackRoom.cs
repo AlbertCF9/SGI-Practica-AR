@@ -62,6 +62,7 @@ namespace SGI.World
         Vector3 m_Center;
         float m_FloorY, m_Yaw;
         bool m_TrackedFloor;               // el casco da el suelo real en y = 0
+        float m_NextLog;
         string m_FurnitureKey = "";
         float m_NextFurniture;
 
@@ -69,8 +70,8 @@ namespace SGI.World
         static void Create()
         {
             IsActive = false; MeasuredWalls = 0; FurnitureFound = 0; PointCount = 0; FloorMeasured = false;
-            if (Application.isEditor) return;
-            new GameObject("FallbackRoom").AddComponent<FallbackRoom>();
+            // Strict mode: never create synthetic geometry on the headset.
+            // The editor already has its own test room.
         }
 
         void Start() => m_Start = Time.time;
@@ -259,6 +260,20 @@ namespace SGI.World
             MeasuredWalls = measured;
 
             if (changed) LayoutRoom(rot);
+
+            // Diagnóstico en el registro de las gafas (adb logcat -s Unity) cada 3 s
+            if (Time.unscaledTime >= m_NextLog)
+            {
+                m_NextLog = Time.unscaledTime + 3f;
+                var cam = Camera.main;
+                float eye = cam != null ? cam.transform.position.y : 0f;
+                int up = 0;
+                for (int i = 0; i < m_Count; i++) if (m_Points[i].n.y > 0.85f) up++;
+                Debug.Log($"[SGI] Sala sensor: ojos y={eye:0.00} suelo y={m_FloorY:0.00} ({(FloorMeasured ? "medido" : "supuesto")}, " +
+                          $"origen suelo={m_TrackedFloor}) ojos-suelo={eye - m_FloorY:0.00} m · puntos {m_Count} (horiz {up}) · " +
+                          $"paredes {measured}/4 dist +X {m_WallDist[0]:0.0} -X {m_WallDist[1]:0.0} +Z {m_WallDist[2]:0.0} -Z {m_WallDist[3]:0.0} · " +
+                          $"muebles {FurnitureFound}");
+            }
             // Los muebles cambian la NavMesh: como mucho cada 3 s
             if (Time.time >= m_NextFurniture)
             {

@@ -84,6 +84,22 @@ namespace SGI.World
         }
 
         public static bool HasData => s_Surfaces.Count > 0;
+        public static bool HasRealLayout
+        {
+            get
+            {
+                int walls = 0;
+                bool floor = false;
+                foreach (var s in s_Surfaces)
+                {
+                    if (s == null || s.GetComponentInParent<FallbackRoom>() != null) continue;
+                    if (!Application.isEditor && s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() == null) continue;
+                    if (s.Type == SurfaceType.Floor && s.Size.x * s.Size.y > 0.5f) floor = true;
+                    if (s.Type == SurfaceType.Wall) walls++;
+                }
+                return floor && walls >= 3;
+            }
+        }
 
         /// <summary>Altura del suelo (Y). Si no hay suelo detectado: el del origen.</summary>
         public static float FloorY

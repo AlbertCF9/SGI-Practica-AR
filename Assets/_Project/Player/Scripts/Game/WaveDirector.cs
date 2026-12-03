@@ -74,6 +74,7 @@ namespace SGI.Player
 
         public void StartGame()
         {
+            if (!Application.isEditor && !RoomNavMesh.CanPlay) return;
             Running = true;
             Mode = GameSettings.Instance.mode;
             Wave = 0;

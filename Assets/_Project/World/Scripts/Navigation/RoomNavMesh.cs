@@ -18,6 +18,7 @@ namespace SGI.World
         public static RoomNavMesh Instance { get; private set; }
         /// <summary>Hay NavMesh lista para calcular rutas.</summary>
         public static bool IsReady { get; private set; }
+        public static bool CanPlay => IsReady && (Application.isEditor || RoomModel.HasRealLayout);
         /// <summary>Se avisa cada vez que termina una construcción (PortalManager recalcula los puntos).</summary>
         public static event Action Built;
 
@@ -66,7 +67,7 @@ namespace SGI.World
         void OnMeshAdded(MeshRenderer _) => Schedule(rebuildDelay);
 
         /// <summary>Pide reconstruir dentro de unos segundos (varias peticiones seguidas se juntan).</summary>
-        public void Schedule(float delay) => m_PendingAt = Time.time + delay;
+        public void Schedule(float delay) { m_PendingAt = Time.time + delay; IsReady = false; }
 
         void Update()
         {
@@ -74,7 +75,8 @@ namespace SGI.World
             {
                 if (!m_Op.isDone) return;
                 m_Op = null;
-                IsReady = true;
+                IsReady = m_PendingAt < 0f && WalkableArea() > 0.1f;
+                Debug.Log($"[SGI] NavMesh: ready={IsReady}, floor={RoomModel.FloorArea:0.0} m2, walkable={WalkableArea():0.0} m2");
                 BuildCount++;
                 Built?.Invoke();
             }
@@ -87,17 +89,41 @@ namespace SGI.World
 
         void StartBuild()
         {
-            if (!RoomModel.TryGetRoomBounds(out Bounds bounds)) return;
-            bounds.Expand(new Vector3(1.5f, 1f, 1.5f));
+            if (!Application.isEditor && !RoomModel.HasRealLayout) return;
+            Bounds bounds = default;
+            bool found = false;
+            foreach (var floor in RoomModel.Of(SurfaceType.Floor))
+            {
+                if (!found) { bounds = floor.WorldBounds; found = true; }
+                else bounds.Encapsulate(floor.WorldBounds);
+            }
+            if (!found) return;
+            bounds.Expand(new Vector3(0.1f, 4f, 0.1f));
 
             // Solo la sala: ni zombis, ni jugador, ni efectos.
             int mask = 0;
-            foreach (var n in new[] { Layers.SceneMesh, Layers.Furniture, "Default" })
+            foreach (var n in new[] { Layers.SceneMesh, Layers.Furniture })
             {
                 int i = LayerMask.NameToLayer(n);
                 if (i >= 0) mask |= 1 << i;
             }
+            m_Sources.Clear();
             NavMeshBuilder.CollectSources(bounds, mask, NavMeshCollectGeometry.PhysicsColliders, 0, m_Markups, m_Sources);
+            // Prevent walking on top of furniture; project its full footprint down to the floor.
+            foreach (var s in RoomModel.Surfaces)
+            {
+                if (s == null || !s.Type.IsFurniture()) continue;
+                if (s.Kind == SceneSurface.Shape.Plane && s.Type == SurfaceType.Other) continue;
+                var b = s.WorldBounds;
+                if (b.size.x < 0.02f || b.size.z < 0.02f) continue;
+                float height = Mathf.Max(0.1f, b.max.y - RoomModel.FloorY + 0.1f);
+                var center = new Vector3(b.center.x, RoomModel.FloorY + height * 0.5f, b.center.z);
+                m_Sources.Add(new NavMeshBuildSource {
+                    shape = NavMeshBuildSourceShape.ModifierBox, area = 1,
+                    transform = Matrix4x4.TRS(center, Quaternion.identity, Vector3.one),
+                    size = new Vector3(b.size.x, height, b.size.z)
+                });
+            }
 
             var settings = NavMesh.GetSettingsByID(0);
             settings.agentRadius = agentRadius;
@@ -123,7 +149,7 @@ namespace SGI.World
         {
             result = p;
             if (!IsReady) return false;
-            if (NavMesh.SamplePosition(p, out NavMeshHit hit, maxDistance, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(p, out NavMeshHit hit, maxDistance, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - RoomModel.FloorY) < 0.15f && InsideFloor(hit.position))
             {
                 result = hit.position;
                 return true;
@@ -132,6 +158,53 @@ namespace SGI.World
         }
 
         /// <summary>Área total caminable (m²), para la depuración y las pruebas.</summary>
+        static bool InsideFloor(Vector3 point)
+        {
+            if (Application.isEditor) return true;
+            foreach (var f in RoomModel.Of(SurfaceType.Floor))
+            {
+                var plane = f.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>();
+                if (plane == null) continue;
+                var boundary = plane.boundary;
+                if (!boundary.IsCreated || boundary.Length < 3) continue;
+                var local = plane.transform.InverseTransformPoint(point);
+                bool inside = false;
+                for (int i = 0, j = boundary.Length - 1; i < boundary.Length; j = i++)
+                {
+                    var a = boundary[i]; var b = boundary[j];
+                    if ((a.y > local.z) != (b.y > local.z) && local.x < (b.x-a.x)*(local.z-a.y)/(b.y-a.y)+a.x) inside = !inside;
+                }
+                if (inside) return true;
+            }
+            return false;
+        }
+
+        public static bool TryMove(Vector3 from, Vector3 delta, out Vector3 result)
+        {
+            result = from;
+            if (!TrySample(from, 0.15f, out var start))
+            {
+                // Fuera de la zona caminable (junto a un mueble o una pared, o recién aparecido): solo puede
+                // moverse si se acerca a ella; así nunca se queda congelado ni se aleja más
+                if (!TrySample(from, 0.8f, out var nearest)) return false;
+                Vector3 toMesh = nearest - from; toMesh.y = 0f;
+                if (Vector3.Dot(toMesh, new Vector3(delta.x, 0f, delta.z)) <= 0f) return false;
+                result = from + new Vector3(delta.x, 0f, delta.z);
+                result.y = nearest.y;
+                return true;
+            }
+            var end = start + delta;
+            if (!TrySample(end, 0.1f, out var finish)) return false;
+            if (NavMesh.Raycast(start, finish, out _, NavMesh.AllAreas)) return false;
+            int mask = LayerMask.GetMask(Layers.Furniture, Layers.SceneMesh);
+            Vector3 direction = finish - start;
+            direction.y = 0f;
+            if (direction.sqrMagnitude > 0.000001f && Physics.CapsuleCast(start + Vector3.up * 0.35f,
+                start + Vector3.up * 1.05f, 0.20f, direction.normalized, direction.magnitude, mask, QueryTriggerInteraction.Ignore)) return false;
+            result = finish;
+            return true;
+        }
+
         public static float WalkableArea()
         {
             var t = NavMesh.CalculateTriangulation();
@@ -170,18 +243,17 @@ namespace SGI.World
         /// <summary>Dirección horizontal (normalizada) en la que debe andar el zombi.</summary>
         public Vector3 Steer(Vector3 position, Vector3 target)
         {
-            Vector3 straight = Flat(target - position);
-            if (!RoomNavMesh.IsReady) return straight;
+            if (!RoomNavMesh.IsReady) { Reset(); return Vector3.zero; }
 
             if (Time.time >= m_NextRepath || (Flat3(target) - Flat3(m_LastTarget)).sqrMagnitude > 0.25f)
                 Repath(position, target);
 
-            if (m_Count < 2) return straight;
+            if (m_Count < 2) return Vector3.zero;
 
             while (m_Index < m_Count - 1 && Flat3(m_Corners[m_Index] - position).sqrMagnitude < 0.15f * 0.15f)
                 m_Index++;
             Vector3 dir = Flat(m_Corners[m_Index] - position);
-            return dir.sqrMagnitude > 0.0001f ? dir : straight;
+            return dir;
         }
 
         void Repath(Vector3 position, Vector3 target)
@@ -194,7 +266,7 @@ namespace SGI.World
             if (!RoomNavMesh.TrySample(position, 1.0f, out Vector3 from)) return;
             if (!RoomNavMesh.TrySample(goal, 1.5f, out Vector3 to)) return;
             m_Path ??= new NavMeshPath();
-            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, m_Path) || m_Path.status == NavMeshPathStatus.PathInvalid) return;
+            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, m_Path) || m_Path.status != NavMeshPathStatus.PathComplete) return;
 
             m_Count = m_Path.GetCornersNonAlloc(m_Corners);
             m_Index = 1;
