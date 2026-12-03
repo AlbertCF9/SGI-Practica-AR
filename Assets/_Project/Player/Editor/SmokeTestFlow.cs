@@ -135,6 +135,8 @@ namespace SGI.EditorTools
                         // Dos zombis en el mismo punto: deben separarse en vez de quedar superpuestos
                         Vector3 p = cam.transform.position + Flat(cam.transform.forward) * 2.6f;
                         p.y = 0f;
+                        // Sobre suelo caminable: a 2,6 m puede caer fuera de la sala o dentro de un mueble
+                        if (RoomNavMesh.TrySample(p, 3f, out Vector3 navP)) p = navP;
                         s_PairA = ZombieSpawner.Spawn(p, ZombieTypes.Walker);
                         s_PairB = ZombieSpawner.Spawn(p, ZombieTypes.Walker);
                         s_Step = 30; s_Start = EditorApplication.timeSinceStartup;

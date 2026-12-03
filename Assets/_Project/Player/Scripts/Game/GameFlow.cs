@@ -40,6 +40,7 @@ namespace SGI.Player
         TextMesh m_RoomText, m_ResultsTitle, m_ResultsText;
         float m_StartTime;
         bool m_EndingGame;
+        float m_BlockedUntil;   // se pulsó empezar sin sala: el aviso sale en rojo unos segundos
         WaveDirector m_Director;
 
         void Awake() => Instance = this;
@@ -110,7 +111,15 @@ namespace SGI.Player
 
         void Begin(GameMode mode)
         {
-            if (!Application.isEditor && !RoomNavMesh.CanPlay) { UpdateRoomStatus(); return; }
+            if (!Application.isEditor && !RoomNavMesh.CanPlay)
+            {
+                // El clic ha llegado, pero falta la sala de Meta: se avisa en vez de no hacer nada
+                m_BlockedUntil = Time.time + 4f;
+                UpdateRoomStatus();
+                var head = PlayerRef.Head;
+                if (head != null) ProceduralSfx.Play(ProceduralSfx.Hurt, head.position, 0.25f, 1.6f);
+                return;
+            }
             HookDirector();
             var s = GameSettings.Instance;
             if (s.mode != mode) { s.mode = mode; s.NotifyChanged(); }
@@ -261,6 +270,11 @@ namespace SGI.Player
                 bool door = RoomModel.MainDoor() != null;
                 m_RoomText.text = $"Sala Meta: {RoomModel.FloorArea:0.0} m2; {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
                 m_RoomText.color = new Color(0.45f, 1f, 0.55f);
+            }
+            else if (Time.time < m_BlockedUntil)
+            {
+                m_RoomText.text = "NO SE PUEDE EMPEZAR TODAVÍA. " + MissingRoomText();
+                m_RoomText.color = new Color(1f, 0.35f, 0.3f);
             }
             else if (Time.time - m_StartTime > roomWait)
             {

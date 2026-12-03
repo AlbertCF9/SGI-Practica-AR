@@ -11,8 +11,40 @@ namespace SGI.Player
     public class PinchPointer : MonoBehaviour
     {
         const float MaxDistance = 3f;
-        const float PinchOn = 0.025f;   // m entre el pulgar y el índice para "clic"
-        const float PinchOff = 0.045f;  // hay que separarlos más para soltar (evita dobles clics)
+        // Pellizco (m entre las puntas del pulgar y el índice). Con el seguimiento de manos de Quest las puntas
+        // casi nunca bajan de 2 cm aunque los dedos se toquen: 3,2 cm es un pellizco claro.
+        const float PinchOn = 0.032f;   // "clic"
+        const float PinchOff = 0.055f;  // hay que separarlos más para soltar (evita dobles clics)
+        const float PinchOpen = 0.09f;  // dedos abiertos: tamaño máximo del punto
+        // Al cerrar la pinza la mano se mueve y el rayo puede irse a otro botón (o a ninguno) justo en el clic:
+        // se pulsa el botón que se apuntaba un instante antes de cerrar los dedos
+        const float ClickLookBack = 0.15f;
+        readonly MenuButton[] m_HoverHistory = new MenuButton[32];
+        readonly float[] m_HoverTimes = new float[32];
+        int m_HoverHead;
+
+        void RecordHover(MenuButton b)
+        {
+            m_HoverHead = (m_HoverHead + 1) % m_HoverHistory.Length;
+            m_HoverHistory[m_HoverHead] = b;
+            m_HoverTimes[m_HoverHead] = Time.unscaledTime;
+        }
+
+        /// <summary>El botón apuntado hace ClickLookBack segundos (o el más reciente que haya).</summary>
+        MenuButton StableHover(MenuButton current)
+        {
+            float t = Time.unscaledTime - ClickLookBack;
+            for (int k = 0; k < m_HoverHistory.Length; k++)
+            {
+                int i = (m_HoverHead - k + m_HoverHistory.Length) % m_HoverHistory.Length;
+                if (m_HoverTimes[i] <= t)
+                {
+                    var b = m_HoverHistory[i];
+                    return b != null && b.isActiveAndEnabled ? b : current;
+                }
+            }
+            return current;
+        }
         const float HoverGrace = 0.25f; // el botón sigue apuntado un instante aunque el rayo tiemble
         const float RayRadius = 0.02f;  // rayo "gordo": más fácil acertar a botones pequeños
         const float SnapHandAngle = 30f; // en los paneles de inicio/resultados, el pellizco elige el botón más cercano
@@ -115,8 +147,14 @@ namespace SGI.Player
             }
             // Mientras se pellizca el botón queda fijado (al cerrar los dedos la mano se mueve un poco), y si el
             // rayo se sale un instante del botón, se mantiene
-            if (target != null) { m_LostTime = 0f; m_LastHit = hitPoint; }
-            else if (m_Hovered != null && m_Hovered.isActiveAndEnabled && (m_Pinching || m_LostTime < HoverGrace))
+            float pinch = r.pinchDistance;
+            if (m_Pinching && m_Hovered != null && m_Hovered.isActiveAndEnabled)
+            {
+                target = m_Hovered;
+                hitPoint = m_LastHit;
+            }
+            else if (target != null) { m_LostTime = 0f; m_LastHit = hitPoint; }
+            else if (m_Hovered != null && m_Hovered.isActiveAndEnabled && m_LostTime < HoverGrace)
             {
                 m_LostTime += Time.unscaledDeltaTime;
                 target = m_Hovered;
@@ -132,10 +170,18 @@ namespace SGI.Player
             }
             SetHover(target);
 
-            // Pellizco con histéresis: un clic al juntar los dedos
-            float pinch = r.pinchDistance;
+            // Pellizco con histéresis: un clic al juntar los dedos, sobre el botón de justo antes de cerrarlos
             bool pinchNow = m_Pinching ? pinch < PinchOff : pinch < PinchOn;
-            if (pinchNow && !m_Pinching && target != null) target.Press();
+            if (pinchNow && !m_Pinching)
+            {
+                var click = StableHover(target);
+                if (click != null)
+                {
+                    if (click != target) { SetHover(click); target = click; hitPoint = click.transform.position; m_LastHit = hitPoint; }
+                    click.Press();
+                }
+            }
+            else if (!pinchNow) RecordHover(target);
             m_Pinching = pinchNow;
 
             UpdateLeftHandPinch(det, cam.transform, yaw);
@@ -147,7 +193,9 @@ namespace SGI.Player
                 m_Line.SetPosition(1, hitPoint);
                 m_Dot.gameObject.SetActive(true);
                 m_Dot.position = hitPoint - m_SmoothDir * 0.003f;
-                m_Dot.localScale = Vector3.one * (m_Pinching ? 0.008f : 0.012f);
+                // El punto se encoge al cerrar la pinza: se ve cuánto falta para el clic
+                float k = Mathf.InverseLerp(PinchOn, PinchOpen, pinch);
+                m_Dot.localScale = Vector3.one * (m_Pinching ? 0.007f : Mathf.Lerp(0.009f, 0.02f, k));
             }
             else Hide();
         }

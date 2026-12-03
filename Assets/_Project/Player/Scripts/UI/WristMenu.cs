@@ -32,7 +32,7 @@ namespace SGI.Player
         [SerializeField] bool pokeToo = false;
 
         // Pellizco: se cierra por debajo de PinchOn y se suelta por encima de PinchOff (sin dobles clics)
-        const float PinchOn = 0.025f, PinchOff = 0.045f;
+        const float PinchOn = 0.032f, PinchOff = 0.055f; // igual que PinchPointer
         const float PinchReach = 0.08f;   // distancia máxima de los dedos al plano del menú
         const float PinchMagnet = 0.025f; // los dedos pueden quedarse hasta 2,5 cm fuera del botón
         const float PinchGrace = 0.25f;   // el botón elegido se mantiene un instante si la mano tiembla
