@@ -269,7 +269,8 @@ namespace SGI.World
             if (!RoomNavMesh.TrySample(position, 1.0f, out Vector3 from)) return;
             if (!RoomNavMesh.TrySample(goal, 1.5f, out Vector3 to)) return;
             m_Path ??= new NavMeshPath();
-            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, m_Path) || m_Path.status != NavMeshPathStatus.PathComplete) return;
+            // Ruta parcial: llega lo más cerca posible (antes se quedaba quieto)
+            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, m_Path) || m_Path.status == NavMeshPathStatus.PathInvalid) return;
 
             m_Count = m_Path.GetCornersNonAlloc(m_Corners);
             m_Index = 1;

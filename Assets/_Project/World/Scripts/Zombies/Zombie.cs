@@ -115,7 +115,7 @@ namespace SGI.World
         CrossKind m_CrossKind;
         Vector3 m_CrossFrom, m_CrossTo;
         float m_CrossTop, m_CrossT, m_CrossDur;
-        float m_BehaviourTimer, m_CrossCooldown, m_HideCooldown, m_LeapTimer;
+        float m_BehaviourTimer, m_CrossCooldown, m_HideCooldown, m_LeapTimer, m_StuckTime;
         Vector3 m_HideSpot;
         float m_HideWait;
         bool m_HideArrived;
@@ -327,7 +327,7 @@ namespace SGI.World
             m_HealthMul = 1f;
             m_SpeedMul = 1f;
             KilledSilently = false;
-            m_Approaching = false; m_CrossCooldown = 0f; m_LastCrossed = null;
+            m_Approaching = false; m_StuckTime = 0f; m_CrossCooldown = 0f; m_LastCrossed = null;
             m_HideCooldown = Time.time + UnityEngine.Random.Range(1f, 3f);
             m_LeapTimer = UnityEngine.Random.Range(2.5f, 4.5f);
             m_BehaviourTimer = UnityEngine.Random.Range(0f, 0.2f);
@@ -519,6 +519,36 @@ namespace SGI.World
             if (RoomNavMesh.TryMove(transform.position, delta, out var next)) transform.position = next;
         }
 
+        static readonly float[] s_SlideAngles = { 0f, 35f, -35f, 70f, -70f };
+
+        /// <summary>Avanza en dir; si una esquina o el borde de la zona caminable lo bloquea, prueba a
+        /// rodearlo girando un poco a cada lado. Devuelve false si no ha podido moverse.</summary>
+        bool MoveAround(Vector3 dir, float step)
+        {
+            foreach (float a in s_SlideAngles)
+            {
+                Vector3 d = Quaternion.AngleAxis(a, Vector3.up) * dir;
+                if (RoomNavMesh.TryMove(transform.position, d * step, out var next))
+                {
+                    transform.position = next;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Lleva atascado un rato: se recoloca en el punto caminable más cercano y recalcula la ruta.</summary>
+        void Unstick()
+        {
+            m_StuckTime = 0f;
+            m_Path.Reset();
+            if (RoomNavMesh.IsReady && RoomNavMesh.TrySample(transform.position, 1.0f, out var p))
+            {
+                // Solo lo justo para volver a la zona caminable; si ya está en ella, basta con la ruta nueva
+                transform.position = new Vector3(p.x, transform.position.y, p.z);
+            }
+        }
+
         void UpdateWalking(float dt)
         {
             float dist = DistanceToTarget(out Vector3 straight);
@@ -529,12 +559,19 @@ namespace SGI.World
 
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
-                if (dir.sqrMagnitude < 0.0001f) return;
+                // Sin ruta completa (jugador junto a un mueble o una pared): va directo hacia él
+                if (dir.sqrMagnitude < 0.0001f) dir = straight;
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
                 // Arranca poco a poco (tras levantarse o atacar) y avanza a tirones, al ritmo de sus pasos
                 float ramp = Mathf.Clamp01(m_StateTime / 0.35f);
                 float gait = IsCrawler ? 1f : m_Anim.Gait;
-                MoveSafely(dir * Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance));
+                float step = Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance);
+                if (step > 0f)
+                {
+                    if (MoveAround(dir, step)) m_StuckTime = 0f;
+                    else m_StuckTime += dt;
+                }
+                if (m_StuckTime > 1.5f) Unstick();
             }
             else
             {
