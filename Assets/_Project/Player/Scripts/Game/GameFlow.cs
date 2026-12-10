@@ -45,7 +45,6 @@ namespace SGI.Player
         public PokePanel ResultsPanel { get; private set; }
         public MenuButton FreeButton { get; private set; }
         public MenuButton WavesButton { get; private set; }
-        public MenuButton ScanButton { get; private set; }
         public MenuButton RetryButton { get; private set; }
         public MenuButton HomeButton { get; private set; }
         public string RoomStatus => m_RoomText != null ? m_RoomText.text : "";
@@ -105,8 +104,6 @@ namespace SGI.Player
                       "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
             FreeButton = p.AddButton("Modo libre", -0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Sandbox));
             WavesButton = p.AddButton("Oleadas", 0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Waves));
-            // Abre el escaneo de la sala de Meta sin salir del juego (paredes, puerta y muebles reales)
-            ScanButton = p.AddButton("Escanear sala (Meta)", 0f, -0.185f, 0.44f, 0.065f, MetaRoomSetup.Request);
             p.AddText("Apunta a un botón con la mano derecha y pellizca (o tócalo con el índice)", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));
             StartPanel = p;
         }
@@ -259,7 +256,7 @@ namespace SGI.Player
             else if (RoomNavMesh.LastWalkable <= 0.1f) navTxt = $"rutas NO ({RoomNavMesh.LastWalkable:0.0} m2 caminables)";
             else navTxt = $"rutas: {RoomNavMesh.LastWalkable:0.0} m2, ajustando...";
             string hint = floor <= 0.5f || walls < 3
-                ? "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\n(o pulsa Escanear sala). Si ya lo hiciste, revisa el permiso de datos espaciales."
+                ? "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\nSi ya lo hiciste, revisa el permiso de datos espaciales."
                 : "La sala está, pero las rutas aún no están listas: espera unos segundos.";
             return $"Sala de Meta: {floorTxt} · {wallTxt} · {navTxt}\n{hint}";
         }
