@@ -116,6 +116,9 @@ namespace SGI.EditorTools
 
             // A2 · oclusión: el sensor de profundidad y su copia a los shaders (modo suave).
             var occlusionManager = camGo.AddComponent<AROcclusionManager>();
+            // Empieza apagado: ARSceneLoader lo enciende si hay sensor de profundidad (en el editor no hay y
+            // AR Foundation lanza un NullReferenceException al apagarlo sin subsistema)
+            occlusionManager.enabled = false;
             var shaderOcclusion = camGo.AddComponent<ARShaderOcclusion>();
             SetInt(shaderOcclusion, "m_OcclusionShaderMode", (int)AROcclusionShaderMode.SoftOcclusion);
             var preprocess = Shader.Find("Occlusion/Soft/DepthPreprocessing");

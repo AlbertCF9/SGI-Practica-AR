@@ -39,6 +39,23 @@ namespace SGI.World
             if (boundingBoxManager != null) boundingBoxManager.trackablesChanged.AddListener(OnBoxesChanged);
             if (meshManager != null) meshManager.meshesChanged += OnMeshesChanged;
             RequestScenePermission();
+#if !(UNITY_ANDROID && !UNITY_EDITOR)
+            EnableOcclusionIfSupported();
+#endif
+        }
+
+        /// <summary>
+        /// El AROcclusionManager empieza apagado en la escena. Solo se enciende si hay subsistema de profundidad:
+        /// si se enciende sin él, AR Foundation lanza un NullReferenceException al apagarlo (al salir de Play).
+        /// En las gafas lo enciende RestartManagers cuando hay permiso de escena.
+        /// </summary>
+        static void EnableOcclusionIfSupported()
+        {
+            var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            if (occlusion == null || occlusion.enabled) return;
+            var list = new System.Collections.Generic.List<UnityEngine.XR.ARSubsystems.XROcclusionSubsystem>();
+            SubsystemManager.GetSubsystems(list);
+            if (list.Count > 0) occlusion.enabled = true;
         }
 
         void OnDisable()
@@ -75,7 +92,7 @@ namespace SGI.World
         void RestartManagers()
         {
             // La oclusión por profundidad también necesita el permiso de escena antes de empezar
-            var occlusion = FindFirstObjectByType<AROcclusionManager>();
+            var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
             foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, occlusion })
             {
                 if (b == null) continue;
