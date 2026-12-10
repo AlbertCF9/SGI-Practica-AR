@@ -37,7 +37,9 @@ namespace SGI.Player
         const float PinchMagnet = 0.025f; // los dedos pueden quedarse hasta 2,5 cm fuera del botón
         const float PinchGrace = 0.25f;   // el botón elegido se mantiene un instante si la mano tiembla
         MenuButton m_PinchTarget;
-        bool m_Pinching;
+        bool m_Pinching, m_PinchValid, m_PinchDone;
+        float m_LastOpenTime = -10f, m_PinchStart;
+        const float PinchArmOpen = 0.06f, PinchArmWindow = 0.8f, PinchHold = 0.08f; // igual que PinchPointer
         float m_PinchLost;
         Transform m_Cursor;
 
@@ -449,7 +451,7 @@ namespace SGI.Player
             }
 
             UpdatePinch(fingerNear);
-            if (pokeToo || Application.isEditor)
+            if (pokeToo)   // tocar con el dedo pulsaba sin querer: solo pellizco deliberado (y ratón en el editor)
                 foreach (var b in m_Buttons.ToArray())
                 {
                     if (b == null) continue;
@@ -479,7 +481,21 @@ namespace SGI.Player
                 if (best != null) { SetPinchTarget(best); m_PinchLost = 0f; }
                 else if (m_PinchTarget != null && (m_PinchLost += Time.unscaledDeltaTime) > PinchGrace) SetPinchTarget(null);
             }
-            if (pinchNow && !m_Pinching && m_PinchTarget != null) m_PinchTarget.Press();
+            // Pellizco deliberado (como en el menú de inicio): los dedos tienen que venir de estar abiertos y
+            // quedarse juntos un instante; una mano relajada con el pulgar cerca del índice no pulsa nada.
+            float now = Time.unscaledTime;
+            if (r.pinchDistance > PinchArmOpen) m_LastOpenTime = now;
+            if (pinchNow && !m_Pinching)
+            {
+                m_PinchStart = now;
+                m_PinchValid = now - m_LastOpenTime <= PinchArmWindow;
+                m_PinchDone = false;
+            }
+            if (pinchNow && m_PinchValid && !m_PinchDone && now - m_PinchStart >= PinchHold && m_PinchTarget != null)
+            {
+                m_PinchDone = true;
+                m_PinchTarget.Press();
+            }
             m_Pinching = pinchNow;
 
             // La mano derecha está trabajando en el menú: el rayo de la mano cede
