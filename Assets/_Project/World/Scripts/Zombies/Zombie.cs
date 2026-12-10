@@ -329,7 +329,7 @@ namespace SGI.World
             KilledSilently = false;
             m_Approaching = false; m_CrossCooldown = 0f; m_LastCrossed = null;
             m_HideCooldown = Time.time + UnityEngine.Random.Range(1f, 3f);
-            m_LeapTimer = UnityEngine.Random.Range(1.5f, 3.5f);
+            m_LeapTimer = UnityEngine.Random.Range(2.5f, 4.5f);
             m_BehaviourTimer = UnityEngine.Random.Range(0f, 0.2f);
             m_Crossings = 0; m_Hides = 0;
             SetType(ZombieTraits.Pick(GameSettings.Instance.allowedTypes));
@@ -595,7 +595,7 @@ namespace SGI.World
                 m_LeapTimer -= dt;
                 if (m_LeapTimer <= 0f)
                 {
-                    m_LeapTimer = UnityEngine.Random.Range(2.2f, 3.6f);
+                    m_LeapTimer = UnityEngine.Random.Range(3.5f, 5.5f);
                     if (TryBeginLeap(straight)) return true;
                 }
             }
@@ -696,11 +696,11 @@ namespace SGI.World
         bool TryBeginLeap(Vector3 straight)
         {
             Vector3 from = transform.position;
-            Vector3 to = from + straight * 1.7f;
+            Vector3 to = from + straight * 1.2f;
             if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(to, 0.4f, out to)) return false;
-            if (FurnitureCrossing.TryFind(from, straight, 1.9f, out _)) return false;   // hay un mueble en medio
+            if (FurnitureCrossing.TryFind(from, straight, 1.4f, out _)) return false;   // hay un mueble en medio
             m_CrossKind = CrossKind.Leap;
-            StartCrossing(from, new Vector3(to.x, from.y, to.z), 0.45f, 0.75f);
+            StartCrossing(from, new Vector3(to.x, from.y, to.z), 0.35f, 1.0f);
             return true;
         }
 
@@ -720,7 +720,7 @@ namespace SGI.World
                     from = hit.entry - dir * 0.35f;
                     to = hit.exit + dir * 0.35f;
                     peak = hit.top + 0.3f;
-                    dur = 0.7f + hit.Length * 0.18f;
+                    dur = 1.0f + hit.Length * 0.3f;
                     break;
                 case CrossKind.Under:
                     from = hit.entry - dir * 0.1f;

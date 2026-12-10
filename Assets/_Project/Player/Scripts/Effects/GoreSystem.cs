@@ -59,6 +59,19 @@ namespace SGI.Player
         }
 
         readonly List<Drop> m_Drops = new List<Drop>();
+
+        /// <summary>Superficies donde puede quedar una mancha: la sala y los muebles, nunca un zombi (al moverse
+        /// o desaparecer la mancha se quedaría flotando).</summary>
+        static int SurfaceMask
+        {
+            get
+            {
+                int mask = Layers.PowerHitMask;
+                int z = LayerMask.NameToLayer(Layers.Zombie);
+                if (z >= 0) mask &= ~(1 << z);
+                return mask;
+            }
+        }
         Level m_Current;
 
         void Awake()
@@ -134,7 +147,7 @@ namespace SGI.Player
 
             // Nivel 3: charco en el suelo debajo del zombi.
             if (level == 3 && decals != null &&
-                Physics.Raycast(position + Vector3.up * 0.1f, Vector3.down, out RaycastHit floor, 3f, Layers.PowerHitMask, QueryTriggerInteraction.Ignore))
+                Physics.Raycast(position + Vector3.up * 0.1f, Vector3.down, out RaycastHit floor, 3f, SurfaceMask, QueryTriggerInteraction.Ignore))
             {
                 decals.Spawn(DecalType.Blood, floor.point, floor.normal, Random.Range(0.6f, 0.9f), m_Current.lifetime);
             }
@@ -160,7 +173,7 @@ namespace SGI.Player
             if (decals == null) return;
             int wanted = m_Current.decals;
             int attempts = wanted * 3;
-            int mask = Layers.PowerHitMask;
+            int mask = SurfaceMask;
             for (int i = 0; i < attempts && wanted > 0; i++)
             {
                 // Cono amplio alrededor de la dirección del golpe, con caída por la gravedad
@@ -243,7 +256,7 @@ namespace SGI.Player
                 d.lifetime -= dt;
                 d.velocity += Physics.gravity * dt;
                 Vector3 step = d.velocity * dt;
-                if (Physics.Raycast(d.t.position, step.normalized, out RaycastHit hit, step.magnitude + 0.01f, Layers.PowerHitMask, QueryTriggerInteraction.Ignore))
+                if (Physics.Raycast(d.t.position, step.normalized, out RaycastHit hit, step.magnitude + 0.01f, SurfaceMask, QueryTriggerInteraction.Ignore))
                 {
                     if (decals != null) decals.Spawn(DecalType.Blood, hit.point, hit.normal, d.size, m_Current.lifetime);
                     d.active = false;

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GameSettings
   m_EditorClassIdentifier: Assembly-CSharp::SGI.Shared.GameSettings
   mode: 0
-  waveDuration: 60
+  waveDuration: 30
   waveBreak: 8
   startDifficulty: 1
   zombiesPerSecond: 0.5

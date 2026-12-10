@@ -42,7 +42,7 @@ namespace SGI.Player
 
         [Header("Jefe final (A13)")]
         [Tooltip("Cada cuántas oleadas llega el jefe (0 = nunca).")]
-        [SerializeField] int bossEvery = 5;
+        [SerializeField] int bossEvery = 3;
         [SerializeField] float bossHealth = 10f;
         [SerializeField] float bossDamage = 2.5f;
         [SerializeField] int bossBonus = 1000;

@@ -100,7 +100,7 @@ namespace SGI.Player
                 set = v => { if (WaveDirector.Instance != null) WaveDirector.Instance.SetRunning(v); } });
             modo.rows.Add(new CycleRow { label = "Modo de juego", options = new[] { "Libre", "Oleadas" },
                 get = () => (int)S.mode, set = v => { S.mode = (GameMode)v; Changed(); } });
-            modo.rows.Add(new StepRow { label = "Duración oleada", min = 30, max = 180, step = 15,
+            modo.rows.Add(new StepRow { label = "Duración oleada", min = 15, max = 180, step = 15,
                 get = () => S.waveDuration, set = v => { S.waveDuration = v; Changed(); }, format = v => $"{v:0} s" });
             modo.rows.Add(new StepRow { label = "Descanso", min = 5, max = 30, step = 5,
                 get = () => S.waveBreak, set = v => { S.waveBreak = v; Changed(); }, format = v => $"{v:0} s" });

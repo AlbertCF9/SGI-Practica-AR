@@ -33,7 +33,7 @@ namespace SGI.Shared
         [Header("Modo")]
         public GameMode mode = GameMode.Sandbox;
         [Tooltip("Duración de cada oleada en segundos (modo juego).")]
-        public float waveDuration = 60f;
+        public float waveDuration = 30f;
         [Tooltip("Descanso entre oleadas en segundos.")]
         public float waveBreak = 8f;
         [Range(1, 10)] public int startDifficulty = 1;
