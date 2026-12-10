@@ -24,6 +24,8 @@ namespace SGI.Player
         int m_Mask;
         System.Action<EnergyBolt, RaycastHit?> m_OnFinish;
         MaterialPropertyBlock m_Mpb;
+        bool m_First;
+        const float BackOffset = 0.35f;
 
         public Color Color => m_Color;
 
@@ -37,6 +39,7 @@ namespace SGI.Player
             m_Life = maxLifetime;
             m_Mask = Layers.PowerHitMask;
             m_OnFinish = onFinish;
+            m_First = true;
 
             m_Mpb ??= new MaterialPropertyBlock();
             m_Mpb.SetColor(BaseColor, color);
@@ -60,7 +63,20 @@ namespace SGI.Player
             float step = m_Speed * Time.deltaTime;
             Vector3 pos = transform.position;
 
-            if (Physics.SphereCast(pos, radius, m_Dir, out RaycastHit hit, step, m_Mask, QueryTriggerInteraction.Ignore))
+            // Primer tramo: un SphereCast no ve lo que ya toca al empezar. Con un zombi pegado a la mano la bola
+            // nacería dentro de él y lo atravesaría, así que el primer tramo empieza un poco por detrás (en el
+            // antebrazo). Lo que se encuentre detrás de la punta solo cuenta si es un objetivo (no una pared).
+            bool got = false;
+            RaycastHit hit = default;
+            if (m_First)
+            {
+                m_First = false;
+                if (Physics.SphereCast(pos - m_Dir * BackOffset, radius, m_Dir, out hit, step + BackOffset, m_Mask, QueryTriggerInteraction.Ignore))
+                    got = hit.distance >= BackOffset || hit.collider.GetComponentInParent<IDamageable>() != null;
+            }
+            if (!got) got = Physics.SphereCast(pos, radius, m_Dir, out hit, step, m_Mask, QueryTriggerInteraction.Ignore);
+
+            if (got)
             {
                 transform.position = hit.point;
                 var target = hit.collider.GetComponentInParent<IDamageable>();

@@ -49,6 +49,25 @@ namespace SGI.World
         }
 
         /// <summary>
+        /// A13 · Hace aparecer el jefe a cierta distancia delante del jugador (para probarlo sin esperar a la
+        /// quinta oleada: menú de la muñeca o Mayús + 5 en el editor). Devuelve null si no cabe.
+        /// </summary>
+        public static Zombie SpawnBossInFront(float distance = 3f)
+        {
+            var cam = Camera.main;
+            if (cam == null) return null;
+            Vector3 fwd = cam.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            Vector3 pos = cam.transform.position + fwd.normalized * distance;
+            pos.y = RoomModel.HasData ? RoomModel.FloorY : 0f;
+            if (RoomNavMesh.TrySample(pos, 1.5f, out Vector3 nav)) pos = nav;
+            var z = Spawn(pos, ZombieTypes.Walker);
+            if (z != null) z.MakeBoss();
+            return z;
+        }
+
+        /// <summary>
         /// A4 · Hace aparecer un zombi que sale de un portal o de la puerta (ver Zombie.ActivateEmerging).
         /// Devuelve null si se ha llegado al máximo (maxAlive &lt;= 0: GameSettings.maxZombies).
         /// </summary>

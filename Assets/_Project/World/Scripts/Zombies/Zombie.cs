@@ -136,6 +136,15 @@ namespace SGI.World
         public int Crossings => m_Crossings;
         public int Hides => m_Hides;
         public float MaxHealth => m_MaxHealth;
+
+        // A13 · jefe final
+        public const float BossScale = 1.45f;
+        static readonly Color BossRim = new Color(1f, 0.12f, 0.08f);
+        /// <summary>Este zombi es el jefe (más grande, lento y resistente, con barra de vida).</summary>
+        public bool IsBoss { get; private set; }
+        /// <summary>Se avisa cuando el jugador mata a un jefe (posición del pecho).</summary>
+        public static event Action<Vector3> BossDefeated;
+        float m_DamageMul = 1f;
         MaterialPropertyBlock m_Mpb;
         Color[] m_BaseColors;
         Color[] m_Variant;           // color de este zombi (variación por aparición)
@@ -329,6 +338,35 @@ namespace SGI.World
             m_Clip = NoClip;
             m_Path.Reset();
             Randomize();
+
+            // Un zombi reutilizado que fue jefe vuelve a ser normal
+            IsBoss = false;
+            m_DamageMul = 1f;
+            transform.localScale = Vector3.one;
+            if (m_BossBar != null) m_BossBar.enabled = false;
+        }
+
+        BossHealthBar m_BossBar;
+
+        /// <summary>
+        /// A13 · Convierte este zombi en el jefe: más grande y lento, con mucha más vida y más daño, brillo rojo y
+        /// barra de vida. Rodea los muebles (no trepa ni se esconde). Llamar después de ApplyDifficulty.
+        /// </summary>
+        public void MakeBoss(float healthMultiplier = 10f, float damageMultiplier = 2.5f)
+        {
+            if (!IsAlive) return;
+            SetType(ZombieTypes.Walker);
+            IsBoss = true;
+            transform.localScale = Vector3.one * BossScale;
+            Height *= BossScale;
+            m_SpeedMul *= 0.75f;
+            m_MaxHealth *= Mathf.Max(1f, healthMultiplier);
+            m_Health = m_MaxHealth;
+            m_DamageMul = Mathf.Max(1f, damageMultiplier);
+            m_Cloth = new Color(0.5f, 0.06f, 0.05f);
+            m_TintDirty = true;
+            if (m_BossBar == null) m_BossBar = gameObject.AddComponent<BossHealthBar>();
+            m_BossBar.enabled = true;
         }
 
         // ------------------------------------------------------------------ IDamageable
@@ -340,7 +378,7 @@ namespace SGI.World
             m_Health -= info.amount;
             m_Flash = 1f;
             m_TintDirty = true;
-            if (m_Health > 0f && m_State != State.Emerging && m_State != State.Rising && m_State != State.Crossing)
+            if (m_Health > 0f && !IsBoss && m_State != State.Emerging && m_State != State.Rising && m_State != State.Crossing)
             {
                 // Reacción al golpe: retrocede un poco y echa el cuerpo atrás
                 Vector3 push = info.direction; push.y = 0f;
@@ -372,6 +410,7 @@ namespace SGI.World
             foreach (var c in m_Colliders) c.enabled = false;
             if (silent) return;
             GameEvents.RaiseZombieKilled(ChestPoint, m_DeathDir);
+            if (IsBoss) BossDefeated?.Invoke(ChestPoint);
         }
 
         /// <summary>True si murió con Kill() (sin jugador): la animación lo desintegra sin sangre.</summary>
@@ -525,7 +564,7 @@ namespace SGI.World
                 {
                     Vector3 head = TargetPosition();
                     Vector3 dir = (head - (transform.position + Vector3.up * Height * 0.6f)).normalized;
-                    target.TakeDamage(new DamageInfo(attackDamage, head, dir, DamageSource.Zombie));
+                    target.TakeDamage(new DamageInfo(attackDamage * m_DamageMul, head, dir, DamageSource.Zombie));
                 }
             }
         }
@@ -594,7 +633,7 @@ namespace SGI.World
             }
 
             // 2) esconderse detrás de un mueble si el jugador lo está mirando
-            if (HidingEnabled && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
+            if (HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
                 && UnityEngine.Random.value < HideChance)
             {
                 m_HideCooldown = Time.time + 1.2f;   // no se evalúa a cada fotograma
@@ -761,7 +800,7 @@ namespace SGI.World
                 m_Mpb.SetColor(PantsColor, m_Pants);
                 m_Mpb.SetFloat(FlashId, flash);
                 m_Mpb.SetVector(ClipPlane, m_Clip);
-                m_Mpb.SetColor(RimColor, m_Traits.rim);
+                m_Mpb.SetColor(RimColor, IsBoss ? BossRim : m_Traits.rim);
                 tintRenderers[i].SetPropertyBlock(m_Mpb);
             }
             // Ojos y demás piezas: solo el recorte (conservan su color)
@@ -769,7 +808,7 @@ namespace SGI.World
             {
                 m_Mpb.Clear();
                 m_Mpb.SetVector(ClipPlane, m_Clip);
-                m_Mpb.SetColor(RimColor, m_Traits.rim);
+                m_Mpb.SetColor(RimColor, IsBoss ? BossRim : m_Traits.rim);
                 foreach (var r in m_OtherRenderers) if (r != null) r.SetPropertyBlock(m_Mpb);
             }
         }

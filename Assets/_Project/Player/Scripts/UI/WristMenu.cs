@@ -121,6 +121,7 @@ namespace SGI.Player
                 get = () => S.maxZombies, set = v => { S.maxZombies = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
             zombis.rows.Add(new CycleRow { label = "Tipos", options = TypePresetNames,
                 get = TypePresetIndex, set = v => { S.allowedTypes = TypePresets[v]; Changed(); } });
+            zombis.rows.Add(new ActionRow { label = "Jefe final", button = "Hacer aparecer", action = () => ZombieSpawner.SpawnBossInFront() });
             zombis.rows.Add(new StepRow { label = "Tamaño", min = 0.6f, max = 1.2f, step = 0.05f,
                 get = () => S.zombieScale, set = v => { S.zombieScale = v; Changed(); }, format = v => $"{v * 100:0} %" });
             zombis.rows.Add(new StepRow { label = "Velocidad", min = 0.5f, max = 2f, step = 0.1f,

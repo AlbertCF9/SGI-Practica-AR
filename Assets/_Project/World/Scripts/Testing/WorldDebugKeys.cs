@@ -8,7 +8,7 @@ namespace SGI.World
     /// Teclas de prueba de la Persona A en el editor:
     ///   Z: aparece un zombi a 3 m delante de la cámara · X: elimina todos los zombis
     ///   V: depuración de la sala on/off · O: cambia el modo de oclusión (Off/Depth/Mesh/Hybrid)
-    ///   Mayús + 1-4: aparece un zombi de cada tipo (caminante, trepador, saltador, reptante).
+    ///   Mayús + 1-4: aparece un zombi de cada tipo (caminante, trepador, saltador, reptante). Mayús + 5: el jefe (A13).
     ///   (Sin Mayús, 1-4 son las posturas de la mano del simulador de B.)
     ///   B: un zombi recibe el daño de un disparo (útil para ver la muerte sin las manos)
     /// </summary>
@@ -39,6 +39,7 @@ namespace SGI.World
                 if (kb.digit2Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Climber);
                 if (kb.digit3Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Jumper);
                 if (kb.digit4Key.wasPressedThisFrame) SpawnInFront(ZombieTypes.Crawler);
+                if (kb.digit5Key.wasPressedThisFrame) SpawnBossInFront();
             }
         }
 
@@ -52,6 +53,11 @@ namespace SGI.World
             Vector3 pos = cam.transform.position + fwd.normalized * spawnDistance;
             var z = type.HasValue ? ZombieSpawner.Spawn(pos, type.Value) : ZombieSpawner.Spawn(pos);
             if (z == null) Debug.Log("[A] No se puede crear otro zombi (máximo alcanzado).");
+        }
+
+        void SpawnBossInFront()
+        {
+            if (ZombieSpawner.SpawnBossInFront(spawnDistance) == null) Debug.Log("[A] No se puede crear el jefe (máximo alcanzado).");
         }
 
         void HitFirst()
