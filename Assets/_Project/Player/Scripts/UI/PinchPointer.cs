@@ -47,8 +47,14 @@ namespace SGI.Player
         }
         const float HoverGrace = 0.25f; // el botón sigue apuntado un instante aunque el rayo tiemble
         const float RayRadius = 0.02f;  // rayo "gordo": más fácil acertar a botones pequeños
-        const float SnapHandAngle = 30f; // en los paneles de inicio/resultados, el pellizco elige el botón más cercano
-        const float SnapGazeAngle = 22f; //   al rayo de la mano o, si no, a la mirada
+        const float SnapHandAngle = 12f; // en los paneles de inicio/resultados, el botón más cercano al rayo de la mano
+        // Pellizco deliberado: abrir los dedos y, en menos de PinchArmWindow, juntarlos y mantenerlos PinchHold
+        const float PinchArmOpen = 0.06f;
+        const float PinchArmWindow = 0.8f;
+        const float PinchHold = 0.08f;
+        float m_LastOpenTime = -10f, m_PinchStart;
+        bool m_PinchValid, m_PinchDone;
+        MenuButton m_PinchTarget;
 
         static PinchPointer s_Instance;
 
@@ -70,7 +76,6 @@ namespace SGI.Player
         Vector3 m_SmoothDir;
         float m_LostTime;
         Vector3 m_LastHit;
-        bool m_LeftPinching;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
@@ -122,6 +127,7 @@ namespace SGI.Player
             {
                 // Se sigue el estado del pellizco: al dejar de ceder no debe contar como un clic nuevo
                 m_Pinching = m_Pinching ? r.pinchDistance < PinchOff : r.pinchDistance < PinchOn;
+                m_PinchValid = false;
                 SetHover(null); Hide();
                 return;
             }
@@ -170,11 +176,23 @@ namespace SGI.Player
             }
             SetHover(target);
 
-            // Pellizco con histéresis: un clic al juntar los dedos, sobre el botón de justo antes de cerrarlos
+            // Pellizco deliberado: los dedos tienen que venir de estar abiertos (no vale una mano relajada que ya
+            // tiene el pulgar cerca del índice) y quedarse juntos un instante. El clic va al botón de justo antes de
+            // cerrarlos.
+            float now = Time.unscaledTime;
+            if (pinch > PinchArmOpen) m_LastOpenTime = now;
             bool pinchNow = m_Pinching ? pinch < PinchOff : pinch < PinchOn;
             if (pinchNow && !m_Pinching)
             {
-                var click = StableHover(target);
+                m_PinchStart = now;
+                m_PinchValid = now - m_LastOpenTime <= PinchArmWindow;
+                m_PinchDone = false;
+                m_PinchTarget = StableHover(target);
+            }
+            if (pinchNow && m_PinchValid && !m_PinchDone && now - m_PinchStart >= PinchHold)
+            {
+                m_PinchDone = true;
+                var click = m_PinchTarget != null && m_PinchTarget.isActiveAndEnabled ? m_PinchTarget : target;
                 if (click != null)
                 {
                     if (click != target) { SetHover(click); target = click; hitPoint = click.transform.position; m_LastHit = hitPoint; }
@@ -183,8 +201,6 @@ namespace SGI.Player
             }
             else if (!pinchNow) RecordHover(target);
             m_Pinching = pinchNow;
-
-            UpdateLeftHandPinch(det, cam.transform, yaw);
 
             if (target != null)
             {
@@ -219,30 +235,10 @@ namespace SGI.Player
                     if (b == null || !b.isActiveAndEnabled) continue;
                     Vector3 pos = b.transform.position;
                     float hand = Vector3.Angle(dir, pos - origin);
-                    float gaze = Vector3.Angle(head.forward, pos - head.position);
-                    float score = hand <= SnapHandAngle ? hand : (gaze <= SnapGazeAngle ? 100f + gaze : float.MaxValue);
-                    if (score < bestScore) { bestScore = score; best = b; point = pos; }
+                    if (hand <= SnapHandAngle && hand < bestScore) { bestScore = hand; best = b; point = pos; }
                 }
             }
             return best;
-        }
-
-        /// <summary>También se puede pellizcar con la mano izquierda para los paneles de inicio y resultados.</summary>
-        void UpdateLeftHandPinch(GestureDetector det, Transform head, Quaternion yaw)
-        {
-            var l = det.GetState(HandSide.Left);
-            if (l == null || !l.isTracked || PokePanel.VisiblePanels.Count == 0) { m_LeftPinching = false; return; }
-
-            float pinch = l.pinchDistance;
-            bool now = m_LeftPinching ? pinch < PinchOff : pinch < PinchOn;
-            if (now && !m_LeftPinching)
-            {
-                Vector3 shoulder = head.position + yaw * new Vector3(-0.17f, -0.17f, -0.03f);
-                Vector3 origin = l.indexKnuckle;
-                var t = SnapTarget(origin, (origin - shoulder).normalized, head, out _);
-                if (t != null) t.Press();
-            }
-            m_LeftPinching = now;
         }
 
         void SetHover(MenuButton b)
