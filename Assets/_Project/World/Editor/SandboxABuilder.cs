@@ -524,10 +524,8 @@ namespace SGI.EditorTools
 
         static void AddSceneToBuild(string path)
         {
-            // Sandbox_A es la escena integrada (A+B): siempre la primera, que es la que abre la build de las gafas.
-            var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
-            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
-            EditorBuildSettings.scenes = scenes.ToArray();
+            // Sandbox_A es la única escena del proyecto (A+B): la build de las gafas solo lleva esta.
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         }
     }
 }

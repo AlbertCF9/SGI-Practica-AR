@@ -14,8 +14,8 @@ using UnityEngine.XR.ARFoundation;
 namespace SGI.EditorTools
 {
     /// <summary>
-    /// Persona B · Crea los materiales, los prefabs y la escena de pruebas Sandbox_B de la semana 1:
-    /// gestos (B1), disparo rápido (B2) y vida del jugador (B6), con dianas de prueba.
+    /// Persona B · Crea los materiales y los prefabs del jugador (gestos, poderes, vida, menú y efectos)
+    /// y la diana de prueba. No tiene escena propia: el juego y las pruebas usan Sandbox_A.
     /// Se puede ejecutar varias veces: vuelve a generar todo.
     /// </summary>
     public static class SandboxBBuilder
@@ -23,21 +23,20 @@ namespace SGI.EditorTools
         const string Root = "Assets/_Project/Player";
         const string MatDir = Root + "/Materials";
         const string PrefabDir = Root + "/Prefabs";
-        const string SceneDir = Root + "/Scenes";
-        const string ScenePath = SceneDir + "/Sandbox_B.unity";
+        /// <summary>Diana de prueba que usa SmokeTestB.</summary>
+        public const string DummyPrefabPath = PrefabDir + "/P_TargetDummy.prefab";
+
         /// <summary>Cola de dibujo de la interfaz (los textos van en UiQueue + 2, ver UiText).</summary>
         public const int UiQueue = 3100;
 
-        [MenuItem("SGI/B · Montar escena Sandbox_B", priority = 20)]
+        [MenuItem("SGI/B · Regenerar materiales y prefabs", priority = 20)]
         public static void BuildFromMenu()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             Build();
-            EditorUtility.DisplayDialog("SGI · Sandbox_B",
-                "Escena creada en " + ScenePath + ".\n\nEn el editor: 1 pistola, Espacio dispara, botón derecho del ratón para mirar, K recibe daño.", "OK");
+            EditorUtility.DisplayDialog("SGI · B", "Materiales y prefabs de B regenerados.", "OK");
         }
 
-        /// <summary>Para la línea de comandos: configura el proyecto y monta la escena.</summary>
+        /// <summary>Para la línea de comandos: configura el proyecto y regenera los prefabs.</summary>
         public static void RunAllBatch()
         {
             try
@@ -55,7 +54,7 @@ namespace SGI.EditorTools
 
         public static void Build()
         {
-            foreach (var d in new[] { MatDir, PrefabDir, SceneDir }) Directory.CreateDirectory(d);
+            foreach (var d in new[] { MatDir, PrefabDir }) Directory.CreateDirectory(d);
 
             // ------------------------------------------------------------ materiales
             var energy = Unlit(MatDir + "/M_Energy.mat", new Color(0.4f, 0.9f, 1f), false, false);
@@ -65,8 +64,8 @@ namespace SGI.EditorTools
             var vignette = Unlit(MatDir + "/M_DamageVignette.mat", Color.red, true, false);
             var debug = Unlit(MatDir + "/M_HandDebug.mat", Color.white, false, false);
             var dummy = Lit(MatDir + "/M_TargetDummy.mat", new Color(0.55f, 0.75f, 0.45f));
-            var floor = Lit(MatDir + "/M_EditorFloor.mat", new Color(0.35f, 0.35f, 0.38f));
-            var furniture = Lit(MatDir + "/M_EditorFurniture.mat", new Color(0.55f, 0.42f, 0.3f));
+            Lit(MatDir + "/M_EditorFloor.mat", new Color(0.35f, 0.35f, 0.38f));
+            Lit(MatDir + "/M_EditorFurniture.mat", new Color(0.55f, 0.42f, 0.3f));
             // Semana 2
             var blood = Unlit(MatDir + "/M_Blood.mat", new Color(0.42f, 0f, 0f, 0.95f), true, false, cullOff: true);
             var scorch = Unlit(MatDir + "/M_Scorch.mat", new Color(0.06f, 0.045f, 0.035f, 0.92f), true, false, cullOff: true);
@@ -83,93 +82,15 @@ namespace SGI.EditorTools
             // ------------------------------------------------------------ prefabs
             var boltPrefab = BuildBoltPrefab(energy, trail);
             var impactPrefab = BuildImpactPrefab(sparks);
-            var dummyPrefab = BuildDummyPrefab(dummy);
-            var effectsPrefab = BuildEffectsPrefab(blood, scorch, bloodParticle, ash);
-            var bodyPrefab = BuildPlayerBodyPrefab(vignette);
-            var systemsPrefab = BuildPlayerSystemsPrefab(boltPrefab, impactPrefab, energy, debug, beamGlow, menuPanel, menuButton,
+            BuildDummyPrefab(dummy);
+            BuildEffectsPrefab(blood, scorch, bloodParticle, ash);
+            BuildPlayerBodyPrefab(vignette);
+            BuildPlayerSystemsPrefab(boltPrefab, impactPrefab, energy, debug, beamGlow, menuPanel, menuButton,
                                                          shield, shockwave, bar);
 
-            // ------------------------------------------------------------ escena
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            var light = new GameObject("Directional Light").AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 1f;
-            light.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-
-            var session = new GameObject("AR Session");
-            session.AddComponent<ARSession>();
-            session.AddComponent<ARInputManager>();
-
-            // XR Origin + cámara con passthrough
-            var originGo = new GameObject("XR Origin");
-            var origin = originGo.AddComponent<XROrigin>();
-            var offset = new GameObject("Camera Offset");
-            offset.transform.SetParent(originGo.transform, false);
-            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.SetParent(offset.transform, false);
-            camGo.transform.localPosition = new Vector3(0f, 1.6f, 0f); // altura en el editor; en las gafas la pone el seguimiento
-            var cam = camGo.AddComponent<Camera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0f, 0f, 0f, 0f); // alfa 0 = se ve el passthrough
-            cam.nearClipPlane = 0.03f;
-            cam.farClipPlane = 100f;
-            camGo.AddComponent<AudioListener>();
-            camGo.AddComponent<ARCameraManager>();
-            var tpd = camGo.AddComponent<TrackedPoseDriver>();
-            tpd.positionInput = new InputActionProperty(new InputAction("Position", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3"));
-            tpd.rotationInput = new InputActionProperty(new InputAction("Rotation", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
-            tpd.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", InputActionType.Value, "<XRHMD>/trackingState", expectedControlType: "Integer"));
-
-            origin.Origin = originGo;
-            origin.Camera = cam;
-            origin.CameraFloorOffsetObject = offset;
-            origin.RequestedTrackingOriginMode = XROrigin.TrackingOriginMode.Floor;
-
-            // Prefabs del jugador (lo que se lleva a la escena principal en el mix)
-            var body = (GameObject)PrefabUtility.InstantiatePrefab(bodyPrefab);
-            body.transform.SetParent(camGo.transform, false);
-            PrefabUtility.InstantiatePrefab(systemsPrefab);
-            PrefabUtility.InstantiatePrefab(effectsPrefab);
-
-            // Dianas de prueba
-            var targets = new GameObject("TargetDummies");
-            Vector3[] spots = { new Vector3(-1f, 0f, 2.5f), new Vector3(0.4f, 0f, 3.5f), new Vector3(1.6f, 0f, 2.2f) };
-            foreach (var p in spots)
-            {
-                var d = (GameObject)PrefabUtility.InstantiatePrefab(dummyPrefab);
-                d.transform.SetParent(targets.transform, false);
-                d.transform.position = p;
-            }
-
-            // Sala de pruebas solo para el editor (en las gafas se ve la sala real)
-            var editorOnly = new GameObject("EditorOnly (se oculta en las gafas)");
-            editorOnly.AddComponent<EditorOnlyObject>();
-            var plane = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            plane.name = "EditorFloor";
-            plane.transform.SetParent(editorOnly.transform, false);
-            plane.GetComponent<Renderer>().sharedMaterial = floor;
-            SetLayer(plane, Layers.SceneMesh);
-            Box(editorOnly.transform, "EditorWall_Front", new Vector3(0f, 1.35f, 5f), new Vector3(8f, 2.7f, 0.1f), floor, Layers.SceneMesh);
-            Box(editorOnly.transform, "EditorWall_Left", new Vector3(-3f, 1.35f, 2f), new Vector3(0.1f, 2.7f, 6f), floor, Layers.SceneMesh);
-            Box(editorOnly.transform, "EditorCeiling", new Vector3(0f, 2.7f, 2f), new Vector3(8f, 0.05f, 6f), floor, Layers.SceneMesh);
-            Box(editorOnly.transform, "EditorTable", new Vector3(-1.9f, 0.375f, 1.6f), new Vector3(1.2f, 0.75f, 0.6f), furniture, Layers.Furniture);
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            AddSceneToBuild(ScenePath);
+            // Sin escena propia: todo se prueba en Sandbox_A, que usa estos prefabs.
             AssetDatabase.SaveAssets();
-            Debug.Log("[SGI] Sandbox_B creada en " + ScenePath);
-        }
-
-        static void Box(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, string layer)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            go.transform.localScale = scale;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            SetLayer(go, layer);
+            Debug.Log("[SGI] Materiales y prefabs de B regenerados");
         }
 
         // ================================================================ prefabs de sistemas
@@ -524,15 +445,6 @@ namespace SGI.EditorTools
             int layer = LayerMask.NameToLayer(layerName);
             if (layer < 0) return;
             foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
-        }
-
-        static void AddSceneToBuild(string path)
-        {
-            // No se reordena: la primera escena es la que abre la build de las gafas (la integrada).
-            if (EditorBuildSettings.scenes.Any(s => s.path == path)) return;
-            var scenes = EditorBuildSettings.scenes.ToList();
-            scenes.Add(new EditorBuildSettingsScene(path, true));
-            EditorBuildSettings.scenes = scenes.ToArray();
         }
     }
 }

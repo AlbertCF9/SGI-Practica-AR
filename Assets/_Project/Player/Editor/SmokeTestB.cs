@@ -14,7 +14,7 @@ namespace SGI.EditorTools
     /// Menú: SGI › B · Prueba automática (Play). Por línea de comandos: -executeMethod SGI.EditorTools.SmokeTestB.RunBatch
     /// Simula las manos escribiendo directamente en HandTracker y comprueba:
     /// disparo rápido, gore y manchas, rayo cargado, menú, daño al jugador y limpiar sala.
-    /// La prueba de integración (SGI › A+B · Prueba de integración) usa Sandbox_A: los poderes de B
+    /// Las dos pruebas usan Sandbox_A (la única escena); esta coloca sus propias dianas. La de integración: los poderes de B
     /// matan a los zombis de A, el GORE mancha la sala falsa y KillAll no deja sangre.
     /// </summary>
     [InitializeOnLoad]
@@ -23,7 +23,7 @@ namespace SGI.EditorTools
         const string Key = "SGI_SMOKE_B";
         const string BatchKey = "SGI_SMOKE_B_BATCH";
         const string IntegrationKey = "SGI_SMOKE_AB";
-        const string ScenePath = "Assets/_Project/Player/Scenes/Sandbox_B.unity";
+        const string ScenePath = "Assets/_Project/World/Scenes/Sandbox_A.unity"; // única escena del proyecto
         const string IntegrationScenePath = "Assets/_Project/World/Scenes/Sandbox_A.unity";
 
         static readonly List<string> s_Errors = new List<string>();
@@ -115,6 +115,17 @@ namespace SGI.EditorTools
             switch (s_Step)
             {
                 case 0: // preparar
+                {
+                    // Sandbox_A no trae dianas: se colocan delante del jugador, como en la antigua Sandbox_B.
+                    var dummyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SandboxBBuilder.DummyPrefabPath);
+                    if (dummyPrefab == null) { Check("Existe la diana de prueba " + SandboxBBuilder.DummyPrefabPath, false); Finish(); return; }
+                    foreach (var local in new[] { new Vector3(-1f, 0f, 2.5f), new Vector3(0.4f, 0f, 3.5f), new Vector3(1.6f, 0f, 2.2f) })
+                    {
+                        Vector3 p = head.position + Flat(head.forward) * local.z + Flat(head.right) * local.x;
+                        p.y = 0f;
+                        Object.Instantiate(dummyPrefab, p, Quaternion.LookRotation(-Flat(head.forward)));
+                    }
+                }
                     Object.FindFirstObjectByType<QuickShot>().Fired += (_, __, ___) => s_Shots++;
                     Object.FindFirstObjectByType<ChargedBeam>().Fired += (_, __, ___) => s_Beams++;
                     settings.goreLevel = 3;

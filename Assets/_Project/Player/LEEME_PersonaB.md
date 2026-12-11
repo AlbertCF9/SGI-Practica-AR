@@ -32,14 +32,14 @@ Contratos compartidos con A: `Assets/_Project/Shared/Scripts` (`IDamageable`, `G
 ## Menús del editor
 
 - **SGI › Configurar proyecto (capas, XR y ajustes)**: capas comunes, OpenXR para Quest 3, Android y `GameSettings`.
-- **SGI › B · Montar escena Sandbox_B**: vuelve a generar materiales, prefabs y la escena.
-- **SGI › B · Prueba automática (Play)**: simula las manos y comprueba disparo, gore, rayo, menú, daño y limpiar sala.
+- **SGI › B · Regenerar materiales y prefabs**: vuelve a generar los materiales y prefabs del jugador (no hay escena propia).
+- **SGI › B · Prueba automática (Play)**: en `Sandbox_A` coloca tres dianas, simula las manos y comprueba disparo, gore, rayo, menú, daño y limpiar sala.
 - **SGI › A+B · Prueba de integración (Play)**: en `Sandbox_A`, los poderes de B matan a los zombis de A, el GORE mancha
   la sala falsa y `KillAll` (reiniciar) no deja sangre ni cuenta como eliminación.
 
 ## Probar en el editor (sin gafas)
 
-Abrir `Scenes/Sandbox_B` y pulsar Play.
+Abrir `World/Scenes/Sandbox_A` (la única escena del proyecto) y pulsar Play.
 
 | Tecla | Acción |
 |---|---|
