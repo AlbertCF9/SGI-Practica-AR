@@ -17,12 +17,12 @@ namespace SGI.Player
         // Distancia entre las puntas del pulgar y el índice. Con el seguimiento de Quest las puntas casi nunca bajan
         // de 2 cm aunque los dedos se toquen: 3,5 cm ya es un pellizco claro.
         public const float PinchOn = 0.035f;   // "clic"
-        public const float PinchOff = 0.055f;  // hay que separarlos más para soltar (evita dobles clics)
+        public const float PinchOff = 0.05f;   // hay que separarlos algo más para soltar (evita dobles clics)
         // Pellizco deliberado: los dedos vienen de estar algo abiertos (no vale una mano relajada que ya tiene el
         // pulgar pegado al índice) y se mantienen juntos un instante.
         public const float PinchArmOpen = 0.045f, PinchArmWindow = 1.5f, PinchHold = 0.05f;
         // Pellizco del sistema de Meta (0–1), el mismo que usan los menús de las gafas: más fiable que la distancia.
-        const float SystemOn = 0.9f, SystemOff = 0.6f, SystemOpen = 0.3f;
+        const float SystemOn = 0.9f, SystemOff = 0.6f, SystemOpen = 0.5f;
 
         /// <summary>
         /// ¿Está pellizcando? Vale el pellizco del sistema de Meta o la distancia entre las puntas (lo que llegue
@@ -32,13 +32,16 @@ namespace SGI.Player
         {
             bool dist = wasPinching ? h.pinchDistance < PinchOff : h.pinchDistance < PinchOn;
             if (h.systemPinch < 0f) return dist;
-            bool sys = wasPinching ? h.systemPinch > SystemOff : h.systemPinch >= SystemOn;
-            return sys || dist;
+            // Con el pellizco del sistema, el sistema decide cuándo se suelta: antes también había que separar
+            // los dedos más de PinchOff y, si no se abrían tanto, la pinza se quedaba "pegada" y el siguiente
+            // clic no contaba. La distancia solo ayuda a empezar el pellizco.
+            if (wasPinching) return h.systemPinch > SystemOff;
+            return h.systemPinch >= SystemOn || dist;
         }
 
         /// <summary>Dedos separados: arma el siguiente pellizco.</summary>
         public static bool FingersOpen(HandState h) =>
-            h.pinchDistance > PinchArmOpen || (h.systemPinch >= 0f && h.systemPinch < SystemOpen);
+            h.systemPinch >= 0f ? h.systemPinch < SystemOpen : h.pinchDistance > PinchArmOpen;
         // Al cerrar la pinza la mano se mueve y el rayo puede irse a otro botón (o a ninguno) justo en el clic:
         // se pulsa el botón que se apuntaba un instante antes de cerrar los dedos
         const float ClickLookBack = 0.15f;

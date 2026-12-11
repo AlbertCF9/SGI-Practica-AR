@@ -12,7 +12,7 @@ namespace SGI.Player
     /// Se abre mirándose la palma izquierda y se pulsa con un pellizco de la mano derecha (pulgar + índice):
     /// el botón más cercano a los dedos se ilumina y crece, y un punto marca dónde se pulsa. Con el menú fijado
     /// y lejos, también vale apuntar con el rayo de la mano (PinchPointer) y pellizcar.
-    /// El botón "Fijar" lo deja flotando en el sitio para usarlo con calma.
+    /// En el editor, la tecla M lo deja fijo en el sitio (no hay botón Fijar: con la pinza se pulsaba sin querer).
     /// En el editor: Q (mantener) lo abre, M lo fija/suelta y se pulsa con el clic izquierdo del ratón.
     /// Todas las opciones escriben en GameSettings (contrato con A).
     /// Pestañas: Modo, Zombis, Gore, Poderes y Depurar.
@@ -23,7 +23,7 @@ namespace SGI.Player
         [SerializeField] Material panelMaterial;
         [SerializeField] Material buttonMaterial;
         [SerializeField] float openDelay = 0.3f;
-        [SerializeField] float closeDelay = 0.6f;
+        [SerializeField] float closeDelay = 0.35f;
         [SerializeField] float followSpeed = 14f;
         [Tooltip("Separación del panel respecto a la palma izquierda (arriba, en metros).")]
         [SerializeField] float heightAbovePalm = 0.15f;
@@ -74,7 +74,7 @@ namespace SGI.Player
         readonly List<MenuButton> m_ContentButtons = new List<MenuButton>();
         Font m_Font;
         float m_OpenTimer, m_CloseTimer, m_SincePalm;
-        const float FingerKeepOpen = 1.2f; // s que el dedo cerca del panel lo mantiene abierto tras girar la palma
+        const float FingerKeepOpen = 0.5f; // s que el dedo cerca del panel lo mantiene abierto tras girar la palma
         bool m_Paused;
 
         static readonly Color[] EnergyColors =
@@ -278,7 +278,7 @@ namespace SGI.Player
             m_Bg = bg.transform;
 
             float top = 0f;
-            // Título + botón Fijar
+            // Título (sin botón Fijar: con la pinza se pulsaba sin querer y el menú se quedaba pegado; M en el editor)
             var titleGo = new GameObject("Title");
             titleGo.transform.SetParent(m_Panel, false);
             m_Title = MakeText(titleGo, TextAnchor.MiddleLeft, FontSize + 4);
@@ -286,12 +286,6 @@ namespace SGI.Player
             m_Title.color = new Color(0.55f, 0.9f, 1f);
             titleGo.transform.localPosition = new Vector3(-Width / 2 + Pad, top - RowH / 2 - Pad, -0.002f);
 
-            var pin = MenuButton.Create(m_Panel, "Pin", new Vector3(Width / 2 - Pad - 0.03f, top - RowH / 2 - Pad, -0.003f),
-                new Vector2(0.06f, RowH * 0.8f), buttonMaterial, m_Font, FontSize - 6, CharSize);
-            pin.getLabel = () => Pinned ? "Soltar" : "Fijar";
-            pin.isSelected = () => Pinned;
-            pin.onPress = () => Pinned = !Pinned;
-            m_Buttons.Add(pin);
             top -= RowH + Pad;
 
             // Pestañas
@@ -498,7 +492,9 @@ namespace SGI.Player
 
             Vector3 p = (r.thumbTip + r.indexTip) * 0.5f;
             bool pinchNow = PinchPointer.Pinched(r, m_Pinching);
-            if (!m_Pinching)
+            // Se elige botón mientras no se pellizca y también en cuanto el pellizco ya ha pulsado (o no cuenta):
+            // antes el botón pulsado se quedaba fijado hasta abrir mucho los dedos.
+            if (!m_Pinching || m_PinchDone || !m_PinchValid)
             {
                 var best = NearestButton(p);
                 if (best != null) { SetPinchTarget(best); m_PinchLost = 0f; }

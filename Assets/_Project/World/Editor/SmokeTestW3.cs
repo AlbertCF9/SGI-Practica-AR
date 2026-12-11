@@ -227,7 +227,7 @@ namespace SGI.EditorTools
                     }
                     break;
 
-                case 6: // A8 · el reptante pasa por debajo de la mesa
+                case 6: // A8 · el reptante rodea la mesa (ya no pasa por debajo)
                 {
                     if (Elapsed < 0.5) break;
                     PlacePlayer(cam, new Vector3(-1.5f, 1.6f, -0.9f), 0f);
@@ -241,7 +241,7 @@ namespace SGI.EditorTools
                 case 7:
                     if (s_Zombie.transform.position.z < 1.1f || Elapsed > 22)
                     {
-                        Check("Reptante: pasa por debajo de la mesa (Under)", s_SawCross && s_SawKind == CrossKind.Under);
+                        Check("Reptante: no atraviesa la mesa por debajo, la rodea", !(s_SawCross && s_SawKind == CrossKind.Under));
                         Check($"Reptante: sigue pegado al suelo ({s_PeakY:0.00} m)", s_PeakY < 0.2f);
                         Check("Reptante: acaba al otro lado de la mesa", s_Zombie.transform.position.z < 1.15f);
                         Next();

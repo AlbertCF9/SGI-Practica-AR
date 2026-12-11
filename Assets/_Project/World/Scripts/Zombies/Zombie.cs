@@ -78,6 +78,11 @@ namespace SGI.World
         /// esconderse siguen solo en el editor) y cada salto se valida con la NavMesh.
         /// </summary>
         public static bool JumpingAllowed = true;
+        /// <summary>
+        /// El reptante pasa por debajo de las mesas (solo en el editor). Apagado: en la sala real la mesa es un bloque
+        /// y parecía que la atravesaba; así rodea los muebles por la NavMesh como los caminantes.
+        /// </summary>
+        public static bool CrawlUnderTables = false;
         /// <summary>Probabilidad de esconderse cada vez que se dan las condiciones (se evalúa una vez por segundo).</summary>
         public static float HideChance = 0.45f;
 
@@ -688,7 +693,8 @@ namespace SGI.World
         }
 
         /// <summary>Saltar depende de la oleada; trepar y pasar por debajo, solo en el editor (como antes).</summary>
-        static bool CrossAllowed(CrossKind kind) => kind == CrossKind.Jump ? JumpingAllowed : Application.isEditor;
+        static bool CrossAllowed(CrossKind kind) =>
+            kind == CrossKind.Jump ? JumpingAllowed : kind == CrossKind.Under ? CrawlUnderTables && Application.isEditor : Application.isEditor;
 
         /// <summary>Al otro lado del mueble hay suelo caminable (en las gafas no se aterriza fuera de la sala).</summary>
         static bool LandingOnNavMesh(in FurnitureHit hit)

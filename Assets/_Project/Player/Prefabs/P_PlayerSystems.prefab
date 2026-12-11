@@ -217,7 +217,7 @@ MonoBehaviour:
   panelMaterial: {fileID: 2100000, guid: a498ce190c97f654eb045b786588e34a, type: 2}
   buttonMaterial: {fileID: 2100000, guid: 98baeffd9040b9743a9b170b902b00d4, type: 2}
   openDelay: 0.3
-  closeDelay: 0.6
+  closeDelay: 0.35
   followSpeed: 14
   heightAbovePalm: 0.15
 --- !u!114 &2981613928521798593
