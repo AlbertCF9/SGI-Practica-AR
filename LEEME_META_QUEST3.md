@@ -10,6 +10,9 @@ Proyecto modificado a partir del ZIP original. Unity 6000.5.0f1; se mantienen lo
 5. En el visor, entrar en la habitacion que ya tiene Space Setup y aceptar el permiso de datos espaciales. No es necesario volver a escanear si los datos se recuperan correctamente.
 6. Esperar al mensaje Sala Meta y comenzar. Si no carga, revisar permisos de la app y usar Escanear sala solo si hace falta. Volver a abrir la aplicacion si persiste.
 
+## Importante: no activar los Building Blocks de Meta
+La sala se lee con AR Foundation (XR Origin + AR Session, script ARSceneLoader). Los Building Blocks `[BuildingBlock] Camera Rig`, `MR Utility Kit` y `EffectMesh` estan en Sandbox_A pero desactivados: si se activan hay dos camaras y dos espacios de seguimiento, y MRUK puede cargar una sala de ejemplo en lugar del aula real, con lo que el juego no reconoce las dimensiones. No anadir otros bloques de camara o de escena.
+
 ## Cambios
 - No se crea sala artificial en el visor. Se requiere suelo y al menos tres paredes del modelo AR de Meta, y NavMesh con area positiva.
 - Se solicitan permisos antes de habilitar los gestores cuando no hay autorizacion. Se reintenta al recuperar foco.
