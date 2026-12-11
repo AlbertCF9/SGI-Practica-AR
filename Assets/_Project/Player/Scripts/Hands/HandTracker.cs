@@ -74,6 +74,7 @@ namespace SGI.Player
             if (!hand.isTracked)
             {
                 state.hasJoints = false;
+                state.systemPinch = -1f;
                 return;
             }
 
@@ -110,12 +111,25 @@ namespace SGI.Player
             state.extension[(int)Finger.Little] = Ext(state, XRHandJointID.LittleMetacarpal, XRHandJointID.LittleProximal, XRHandJointID.LittleTip);
 
             state.pinchDistance = Vector3.Distance(state.thumbTip, state.indexTip);
+            state.systemPinch = SystemPinch(state == Left ? MetaAimHand.left : MetaAimHand.right);
             // Gatillo: el pulgar baja hacia el lateral del índice (entre el nudillo y la falange media).
             Vector3 indexSide = Vector3.Lerp(J(state, XRHandJointID.IndexProximal), J(state, XRHandJointID.IndexIntermediate), 0.5f);
             state.thumbToIndexDistance = Vector3.Distance(state.thumbTip, indexSide);
         }
 
         static Vector3 J(HandState s, XRHandJointID id) => s.joints[id.ToIndex()];
+
+        /// <summary>
+        /// Fuerza del pellizco índice-pulgar que calcula el propio sistema de Meta (0–1), o -1 si las gafas no la dan.
+        /// Es más fiable que la distancia entre las puntas: no depende de dónde coloca el seguimiento cada punta.
+        /// </summary>
+        static float SystemPinch(MetaAimHand aim)
+        {
+            if (aim == null || !aim.added) return -1f;
+            var flags = (MetaAimFlags)(ulong)(uint)aim.aimFlags.ReadValue();
+            if ((flags & MetaAimFlags.Valid) == 0) return -1f;
+            return (flags & MetaAimFlags.IndexPinching) != 0 ? 1f : aim.pinchStrengthIndex.ReadValue();
+        }
 
         /// <summary>0 = dedo cerrado, 1 = dedo estirado (compara la dirección del dedo con la de su base).</summary>
         static float Ext(HandState s, XRHandJointID baseId, XRHandJointID knuckleId, XRHandJointID tipId)

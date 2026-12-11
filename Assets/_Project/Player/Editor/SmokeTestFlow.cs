@@ -103,6 +103,19 @@ namespace SGI.EditorTools
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
                         Check($"B10: el panel de inicio tiene solo dos opciones ({flow.StartPanel.Buttons.Count})", flow.StartPanel.Buttons.Count == 2);
                         Check("B10: las opciones del panel se eligen con pellizco (tocar con el dedo, apagado)", !PokePanel.PokeEnabled);
+                        {
+                            // Reglas del pellizco: distancia de las puntas o pellizco del sistema de Meta
+                            var h = new HandState(HandSide.Right) { pinchDistance = 0.034f, systemPinch = -1f };
+                            bool byDistance = PinchPointer.Pinched(h, false);
+                            h.pinchDistance = 0.045f; h.systemPinch = 1f;
+                            bool bySystem = PinchPointer.Pinched(h, false);
+                            h.systemPinch = 0.7f;
+                            bool holds = PinchPointer.Pinched(h, true) && !PinchPointer.Pinched(h, false);
+                            h.pinchDistance = 0.06f; h.systemPinch = 0.1f;
+                            bool released = !PinchPointer.Pinched(h, true) && PinchPointer.FingersOpen(h);
+                            Check("B10: la pinza cuenta con 3,5 cm entre las puntas o con el pellizco del sistema, y se suelta al abrir",
+                                byDistance && bySystem && holds && released);
+                        }
                         Check("A14: el monitor de rendimiento está activo", PerformanceMonitor.Instance != null);
                         Check("A14: sin ahorro no se limita el máximo de zombis",
                               PerformanceMonitor.Level > 0 || PerformanceMonitor.CapZombies(10) == 10);

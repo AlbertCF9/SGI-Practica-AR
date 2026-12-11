@@ -5,9 +5,9 @@ namespace SGI.Player
 {
     /// <summary>
     /// B4 · Escudo de energía.
-    /// Gesto: cruzar los brazos delante del pecho con las palmas hacia fuera (la mano izquierda queda
-    /// a la derecha de la derecha). Mientras se mantiene, aparece una barrera curva delante del jugador
-    /// que bloquea los ataques que vienen de delante. Dura unos segundos y luego necesita recargarse.
+    /// Gesto: puño izquierdo levantado delante del cuerpo (como un boxeador que se cubre). La mano derecha queda
+    /// libre: se puede disparar con el escudo puesto. Mientras se mantiene, aparece una barrera curva delante del
+    /// jugador que bloquea los ataques que vienen de delante. Dura unos segundos y luego necesita recargarse.
     /// Se engancha a PlayerHealth.DamageFilter (no hace falta tocar a los zombis).
     /// </summary>
     public class EnergyShield : MonoBehaviour
@@ -16,11 +16,10 @@ namespace SGI.Player
         [SerializeField] Material shieldMaterial;
 
         [Header("Gesto")]
-        [Tooltip("Distancia máxima entre las palmas (m).")]
-        [SerializeField] float maxHandsDistance = 0.4f;
-        [Tooltip("Las manos deben estar al menos a esta distancia delante de la cabeza (m).")]
+        [Tooltip("El puño debe estar al menos a esta distancia delante de la cabeza (m).")]
         [SerializeField] float minForward = 0.12f;
-        [SerializeField] float palmsOutDot = 0.0f;
+        [Tooltip("El puño no puede estar más de esto por debajo de los ojos (m): mano levantada, no caída.")]
+        [SerializeField] float maxBelowEyes = 0.5f;
         [SerializeField] float confirmTime = 0.15f;
 
         [Header("Duración")]
@@ -106,7 +105,7 @@ namespace SGI.Player
             if (detector == null || cam == null) return;
             float dt = Time.deltaTime;
 
-            bool pose = GameFlow.PowersEnabled && IsShieldPose(detector.GetState(HandSide.Left), detector.GetState(HandSide.Right), cam.transform);
+            bool pose = GameFlow.PowersEnabled && IsShieldPose(detector.GetState(HandSide.Left), cam.transform);
             m_PoseTime = pose ? m_PoseTime + dt : 0f;
             if (m_Cooldown > 0f) m_Cooldown -= dt;
 
@@ -123,27 +122,17 @@ namespace SGI.Player
             UpdateVisual(cam.transform, dt);
         }
 
-        bool IsShieldPose(HandState L, HandState R, Transform head)
+        bool IsShieldPose(HandState L, Transform head)
         {
-            if (L == null || R == null || !L.isTracked || !R.isTracked) return false;
-            // Puños cerrados y brazos cruzados delante del pecho (como un boxeador que se cubre).
-            // En el editor también vale con las manos abiertas (el simulador cruza los brazos con la tecla G).
-            bool fists = detector.GetPose(HandSide.Left) == HandPose.Fist && detector.GetPose(HandSide.Right) == HandPose.Fist;
-            if (!fists && !Application.isEditor) return false;
-
+            if (L == null || !L.isTracked) return false;
+            // Puño izquierdo levantado delante del cuerpo, como un boxeador que se cubre. La mano derecha queda libre
+            // para disparar con el escudo puesto.
+            if (detector.GetPose(HandSide.Left) != HandPose.Fist) return false;
+            // Puño con la palma hacia arriba es el ataque definitivo, no el escudo.
+            if (detector.IsPalmUp(HandSide.Left)) return false;
+            // Delante del cuerpo y a la altura del pecho o más arriba (no la mano caída junto a la pierna).
             Vector3 l = head.InverseTransformPoint(L.palmPosition);
-            Vector3 r = head.InverseTransformPoint(R.palmPosition);
-            // Más permisivo que en el editor: en las gafas cuesta cruzar los brazos con las palmas bien hacia fuera.
-            // Vale con cruzar las muñecas (o casi: hasta 2 cm sin cruzar) por delante del pecho.
-            Vector3 lw = head.InverseTransformPoint(L.wristPosition);
-            Vector3 rw = head.InverseTransformPoint(R.wristPosition);
-            bool crossed = l.x > r.x - 0.02f || lw.x > rw.x;            // brazos cruzados
-            bool inFront = l.z > minForward * 0.7f && r.z > minForward * 0.7f;
-            bool close = Vector3.Distance(L.palmPosition, R.palmPosition) < Mathf.Max(maxHandsDistance, 0.5f);
-            float sens = GameSettings.Instance.gestureSensitivity;
-            float dotMin = Mathf.Min(palmsOutDot, -0.25f) - sens * 0.3f;
-            bool palmsOut = fists || (Vector3.Dot(L.palmNormal, head.forward) > dotMin && Vector3.Dot(R.palmNormal, head.forward) > dotMin);
-            return crossed && inFront && close && palmsOut;
+            return l.z > minForward && l.y > -maxBelowEyes;
         }
 
         void Activate()

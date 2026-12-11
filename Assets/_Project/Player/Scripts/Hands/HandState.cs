@@ -36,6 +36,11 @@ namespace SGI.Player
 
         /// <summary>Distancia entre las puntas del pulgar y el índice (pellizco).</summary>
         public float pinchDistance = 1f;
+        /// <summary>
+        /// Pellizco según el sistema de Meta (extensión Hand Tracking Aim, la misma que usan los menús de las gafas):
+        /// 0 = abierto, 1 = pellizco completo; -1 si no está disponible (editor sin gafas o simulador).
+        /// </summary>
+        public float systemPinch = -1f;
         /// <summary>Distancia de la punta del pulgar al lateral del índice (gatillo de la pistola).</summary>
         public float thumbToIndexDistance = 1f;
 

@@ -121,9 +121,9 @@ namespace SGI.EditorTools
                         Next();
                     }
                     break;
-                case 4: // escudo con los brazos cruzados
-                    Crossed(tracker.Left, head, -1f);
-                    Crossed(tracker.Right, head, 1f);
+                case 4: // escudo: puño izquierdo levantado
+                    LeftFist(tracker.Left, head);
+                    Relaxed(tracker.Right, head);
                     if (T > 0.6) { Shot(cam, "4_escudo"); Next(); }
                     break;
                 case 5: // gore 3 en la pared del fondo
@@ -204,8 +204,8 @@ namespace SGI.EditorTools
             for (int i = 0; i < 5; i++) s.extension[i] = ext;
         }
 
-        static void Crossed(HandState s, Transform head, float side) =>
-            Base(s, head.TransformPoint(-0.07f * side, -0.22f, 0.3f), head.forward, head.up, 1f);
+        static void LeftFist(HandState s, Transform head) =>
+            Base(s, head.TransformPoint(-0.08f, -0.25f, 0.32f), head.right, head.up, 0f);
 
         static void Relaxed(HandState s, Transform head) =>
             Base(s, head.TransformPoint(0.18f * (s.side == HandSide.Left ? -1 : 1), -0.3f, 0.35f), -head.up, head.forward, 0.5f);

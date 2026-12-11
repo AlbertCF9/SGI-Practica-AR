@@ -30,13 +30,15 @@ namespace SGI.Player
 
         /// <summary>
         /// Poderes activos. Con el panel de inicio o de resultados delante, los gestos de poder no hacen nada:
-        /// la mano solo sirve para apuntar y pellizcar (clic) en los botones.
+        /// la mano solo sirve para apuntar y pellizcar (clic) en los botones. Lo mismo con el menú de la muñeca
+        /// abierto y durante 0,5 s después de cerrarlo.
         /// </summary>
         public static bool PowersEnabled
         {
             get
             {
                 var f = Instance;
+                if (WristMenu.BlocksPowers) return false; // con el menú de la muñeca la mano derecha solo pellizca
                 if (f == null) return true;
                 return !(f.StartPanel != null && f.StartPanel.Visible) && !(f.ResultsPanel != null && f.ResultsPanel.Visible);
             }
@@ -101,7 +103,7 @@ namespace SGI.Player
             p.AddText("INVASIÓN", 0.15f, 0.9f, new Color(1f, 0.35f, 0.3f));
             m_RoomText = p.AddText("Buscando la sala...", 0.095f, 0.55f, Color.white);
             p.AddText("Pistola: índice estirado y baja el pulgar · Rayo: junta las manos y empuja\n" +
-                      "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
+                      "Escudo: puño izquierdo levantado · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
             FreeButton = p.AddButton("Modo libre", -0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Sandbox));
             WavesButton = p.AddButton("Oleadas", 0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Waves));
             p.AddText("Apunta a una opción con la mano derecha (se ilumina) y pellizca para elegirla", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));

@@ -66,7 +66,7 @@ namespace SGI.EditorTools
             if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Key, false))
             {
                 s_Errors.Clear(); s_Results.Clear();
-                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Kills = 0; s_Failed = false; s_Target = null; s_UltKills = -1;
+                s_Step = 0; s_Shots = 0; s_Beams = 0; s_Kills = 0; s_Failed = false; s_Target = null; s_UltKills = -1; s_ShieldChecked = false;
                 s_StepStart = EditorApplication.timeSinceStartup;
                 Application.logMessageReceived += OnLog;
                 EditorApplication.update += Tick;
@@ -190,6 +190,7 @@ namespace SGI.EditorTools
                     if (Elapsed > 0.8)
                     {
                         Check("El menú se abre al mirar la palma", menu.IsOpen);
+                        Check("Con el menú abierto los poderes están desactivados (el pellizco no dispara)", !GameFlow.PowersEnabled);
                         // Pulsar todos los botones visibles una vez (tabs incluidas) para buscar errores
                         foreach (var b in menu.transform.Find("WristMenuPanel").GetComponentsInChildren<MenuButton>(true)) b.Press(); // solo los del menú
                         Next();
@@ -200,6 +201,7 @@ namespace SGI.EditorTools
                 case 8: // daño al jugador
                 {
                     Relaxed(tracker.Left, head);
+                    Object.FindFirstObjectByType<WristMenu>().Close(); // el botón Fijar pudo dejarlo abierto
                     Time.timeScale = 1f;
                     var ph = PlayerHealth.Instance;
                     float before = ph.Health;
@@ -214,24 +216,33 @@ namespace SGI.EditorTools
                     if (Elapsed > 1.5)
                     {
                         Check("Limpiar sala borra las manchas", DecalManager.Instance.ActiveCount == 0);
+                        Check("Al cerrar el menú vuelven los poderes", !WristMenu.AnyOpen && GameFlow.PowersEnabled);
                         Next();
                     }
                     break;
 
-                case 10: // escudo: brazos cruzados
+                case 10: // escudo: puño izquierdo levantado; la derecha sigue libre para disparar
                 {
-                    Crossed(tracker.Left, head, -1f);
-                    Crossed(tracker.Right, head, 1f);
+                    LeftFist(tracker.Left, head);
                     var shield = Object.FindFirstObjectByType<EnergyShield>();
-                    if (Elapsed > 0.6)
+                    // El pulgar baja solo después de contar los disparos previos (en batch hay pocos fps)
+                    Gun(tracker.Right, head, thumbDown: s_ShieldChecked && Elapsed > s_ShieldAt + 0.2);
+                    if (Elapsed > 0.6 && !s_ShieldChecked)
                     {
-                        Check("Brazos cruzados activan el escudo", shield.IsActive);
-                        Check("Brazos cruzados no cargan el rayo", !Object.FindFirstObjectByType<ChargedBeam>().IsCharging);
+                        s_ShieldChecked = true;
+                        Check("El puño izquierdo levantado activa el escudo", shield.IsActive);
+                        Check("El puño izquierdo no carga el rayo", !Object.FindFirstObjectByType<ChargedBeam>().IsCharging);
                         var ph = PlayerHealth.Instance;
                         float before = ph.Health;
                         // Golpe de un zombi que está delante: la dirección del golpe apunta hacia el jugador
                         ph.TakeDamage(new DamageInfo(20, head.position, -Flat(head.forward), DamageSource.Zombie));
                         Check("El escudo bloquea un golpe de delante", Mathf.Approximately(ph.Health, before));
+                        s_ShotsBefore = s_Shots;
+                        s_ShieldAt = Elapsed;
+                    }
+                    if (s_ShieldChecked && Elapsed > s_ShieldAt + 0.8)
+                    {
+                        Check($"Con el escudo puesto la mano derecha dispara ({s_Shots - s_ShotsBefore} disparos)", s_Shots > s_ShotsBefore && shield.IsActive);
                         Next();
                     }
                     break;
@@ -242,7 +253,7 @@ namespace SGI.EditorTools
                     Relaxed(tracker.Right, head);
                     if (Elapsed > 0.4)
                     {
-                        Check("Al soltar los brazos el escudo se apaga", !Object.FindFirstObjectByType<EnergyShield>().IsActive);
+                        Check("Al abrir el puño el escudo se apaga", !Object.FindFirstObjectByType<EnergyShield>().IsActive);
                         var u = Object.FindFirstObjectByType<UltimateAttack>();
                         u.Exploded += (_, __, k) => s_UltKills = k;
                         u.FillCharge();
@@ -276,14 +287,17 @@ namespace SGI.EditorTools
             }
         }
 
-        static int s_UltKills = -1, s_DecalsBefore;
+        static int s_UltKills = -1, s_DecalsBefore, s_ShotsBefore;
+        static bool s_ShieldChecked;
+        static double s_ShieldAt;
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v.normalized; }
 
-        static void Crossed(HandState s, Transform head, float side)
+        static void LeftFist(HandState s, Transform head)
         {
-            Base(s, head.TransformPoint(-0.07f * side, -0.22f, 0.3f), head.forward, head.up);
-            Ext(s, 1f, 1f, 1f, 1f, 1f);
+            // Puño levantado delante del pecho, palma hacia el centro (ni arriba ni hacia la cara)
+            Base(s, head.TransformPoint(-0.08f, -0.25f, 0.32f), head.right, head.up);
+            Ext(s, 0.2f, 0f, 0f, 0f, 0f);
         }
 
         static void FistUp(HandState s, Transform head)

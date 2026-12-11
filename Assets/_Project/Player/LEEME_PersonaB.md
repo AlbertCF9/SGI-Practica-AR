@@ -48,7 +48,7 @@ Abrir `World/Scenes/Sandbox_A` (la única escena del proyecto) y pulsar Play.
 | 1 / 2 / 3 / 4 / 0 | Mano derecha: pistola / puño / abierta / pellizco / relajada |
 | Espacio | Bajar el pulgar (dispara si la mano está en pistola) |
 | C (mantener) y soltar | Cargar el rayo con las dos manos y, al soltar, empujar y disparar |
-| G (mantener) | Brazos cruzados: escudo |
+| G (mantener) | Puño izquierdo levantado: escudo (la derecha puede seguir disparando) |
 | 2 + U y después 3 | Ataque definitivo: puño con la palma arriba (acumular) y abrir (explotar). Antes: Menú › Poderes › Cargar al 100 % |
 | Q (mantener) | Palma izquierda hacia la cara (abre el menú) |
 | M | Fijar o soltar el menú (para usarlo con el ratón) |
@@ -67,7 +67,7 @@ Abrir `World/Scenes/Sandbox_A` (la única escena del proyecto) y pulsar Play.
 | Juntar las manos abiertas, con las palmas hacia delante | Cargar el rayo (esfera entre las manos) |
 | Empujar las manos hacia delante | Disparar el rayo (mínimo 35 % de carga) |
 | Separar las manos sin empujar | Cancelar la carga |
-| Cruzar los brazos con las palmas hacia fuera | Escudo: bloquea los golpes que vienen de delante; dura 4 s y se recarga |
+| Puño izquierdo levantado delante del pecho | Escudo: bloquea los golpes que vienen de delante; dura 4 s y se recarga. Con la derecha se puede disparar a la vez |
 | Puño con la palma al cielo (barra llena) y abrir la mano | Ataque definitivo: explosión de 4 m, quemaduras alrededor y aviso a A para cerrar los portales |
 | Mirarse la palma izquierda | Abrir el menú; se pulsa con la punta del índice derecho |
 

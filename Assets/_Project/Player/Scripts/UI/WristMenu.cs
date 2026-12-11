@@ -31,15 +31,15 @@ namespace SGI.Player
                  "para pellizcar se pulsaban botones sin querer.")]
         [SerializeField] bool pokeToo = false;
 
-        // Pellizco: se cierra por debajo de PinchOn y se suelta por encima de PinchOff (sin dobles clics)
-        const float PinchOn = 0.032f, PinchOff = 0.055f; // igual que PinchPointer
-        const float PinchReach = 0.08f;   // distancia máxima de los dedos al plano del menú
-        const float PinchMagnet = 0.025f; // los dedos pueden quedarse hasta 2,5 cm fuera del botón
-        const float PinchGrace = 0.25f;   // el botón elegido se mantiene un instante si la mano tiembla
+        // Pellizco: mismas reglas que PinchPointer (PinchPointer.Pinched / FingersOpen)
+        const float PinchReach = 0.12f;   // distancia máxima de los dedos al plano del menú (hacia el usuario)
+        const float PinchBehind = 0.04f;  // los dedos pueden atravesar el panel hasta 4 cm
+        const float PinchMagnet = 0.035f; // los dedos pueden quedarse hasta 3,5 cm fuera del botón
+        const float PinchGrace = 0.4f;    // el botón elegido se mantiene un instante si la mano tiembla
         MenuButton m_PinchTarget;
         bool m_Pinching, m_PinchValid, m_PinchDone;
         float m_LastOpenTime = -10f, m_PinchStart;
-        const float PinchArmOpen = 0.06f, PinchArmWindow = 0.8f, PinchHold = 0.08f; // igual que PinchPointer
+        const float PinchArmWindow = PinchPointer.PinchArmWindow, PinchHold = PinchPointer.PinchHold;
         float m_PinchLost;
         Transform m_Cursor;
 
@@ -51,6 +51,9 @@ namespace SGI.Player
 
         public bool IsOpen { get; private set; }
         public bool Pinned { get; private set; }
+
+        /// <summary>Cierra el menú (aunque esté fijado).</summary>
+        public void Close() => SetOpen(false);
         public event Action<bool> OpenChanged;
 
         // ---------------------------------------------------------------- modelo de páginas
@@ -70,7 +73,8 @@ namespace SGI.Player
         readonly List<MenuButton> m_Buttons = new List<MenuButton>();
         readonly List<MenuButton> m_ContentButtons = new List<MenuButton>();
         Font m_Font;
-        float m_OpenTimer, m_CloseTimer;
+        float m_OpenTimer, m_CloseTimer, m_SincePalm;
+        const float FingerKeepOpen = 1.2f; // s que el dedo cerca del panel lo mantiene abierto tras girar la palma
         bool m_Paused;
 
         static readonly Color[] EnergyColors =
@@ -233,6 +237,14 @@ namespace SGI.Player
 
         /// <summary>Hay algún menú de muñeca abierto (los poderes no disparan mientras tanto).</summary>
         public static bool AnyOpen { get; private set; }
+
+        /// <summary>
+        /// Los poderes están bloqueados: con el menú abierto y durante un instante después de cerrarlo, para que
+        /// el pellizco que pulsa un botón (o el pulgar que sigue junto al índice) no se tome como un disparo.
+        /// </summary>
+        public static bool BlocksPowers => AnyOpen || Time.unscaledTime - s_ClosedAt < PowersGraceAfterClose;
+        const float PowersGraceAfterClose = 0.5f;
+        static float s_ClosedAt = -10f;
 
         // Con el menú abierto el juego se detiene: los zombis no se mueven ni atacan mientras se eligen opciones
         void ApplyTimeScale() => Time.timeScale = m_Paused || IsOpen ? 0f : 1f;
@@ -419,6 +431,7 @@ namespace SGI.Player
             else
             {
                 Pinned = false;
+                s_ClosedAt = Time.unscaledTime;
                 SetPinchTarget(null);
                 m_Pinching = false;
             }
@@ -438,18 +451,24 @@ namespace SGI.Player
                 Pinned = !Pinned;
             }
 
-            bool palmToFace = detector.IsPalmTowardHead(HandSide.Left);
+            // Palma izquierda abierta hacia la cara (con el puño cerrado es el escudo, no el menú)
+            bool palmToFace = detector.IsPalmTowardHead(HandSide.Left) && detector.GetPose(HandSide.Left) != HandPose.Fist;
             if (!IsOpen)
             {
                 m_OpenTimer = palmToFace ? m_OpenTimer + dt : 0f;
-                if (m_OpenTimer >= openDelay) { SetOpen(true); m_CloseTimer = 0f; }
+                if (m_OpenTimer >= openDelay) { SetOpen(true); m_CloseTimer = 0f; m_SincePalm = 0f; }
                 return;
             }
 
             bool fingerNear = FingerNearPanel(out Vector3 tipInPanel, out bool hasTip);
+            m_SincePalm = palmToFace ? 0f : m_SincePalm + dt;
             if (!Pinned)
             {
-                m_CloseTimer = palmToFace || fingerNear ? 0f : m_CloseTimer + dt;
+                // El dedo derecho cerca del panel lo mantiene abierto solo un momento tras girar la palma
+                // (para terminar de pulsar). Antes lo mantenía sin límite y, con la mano derecha delante, el menú
+                // se quedaba pegado aunque ya no se mirase la muñeca.
+                bool finishing = fingerNear && m_SincePalm < FingerKeepOpen;
+                m_CloseTimer = palmToFace || finishing ? 0f : m_CloseTimer + dt;
                 if (m_CloseTimer >= closeDelay) { SetOpen(false); return; }
                 if (palmToFace && !fingerNear) PlaceAtHand(snap: false);
             }
@@ -478,7 +497,7 @@ namespace SGI.Player
             if (r == null || !r.isTracked) { SetPinchTarget(null); m_Pinching = false; ShowCursor(false, Vector3.zero); return; }
 
             Vector3 p = (r.thumbTip + r.indexTip) * 0.5f;
-            bool pinchNow = m_Pinching ? r.pinchDistance < PinchOff : r.pinchDistance < PinchOn;
+            bool pinchNow = PinchPointer.Pinched(r, m_Pinching);
             if (!m_Pinching)
             {
                 var best = NearestButton(p);
@@ -488,7 +507,7 @@ namespace SGI.Player
             // Pellizco deliberado (como en el menú de inicio): los dedos tienen que venir de estar abiertos y
             // quedarse juntos un instante; una mano relajada con el pulgar cerca del índice no pulsa nada.
             float now = Time.unscaledTime;
-            if (r.pinchDistance > PinchArmOpen) m_LastOpenTime = now;
+            if (PinchPointer.FingersOpen(r)) m_LastOpenTime = now;
             if (pinchNow && !m_Pinching)
             {
                 m_PinchStart = now;
@@ -526,7 +545,7 @@ namespace SGI.Player
             {
                 if (b == null || !b.isActiveAndEnabled) continue;
                 Vector3 l = b.transform.InverseTransformPoint(p);
-                if (l.z > 0.02f || l.z < -PinchReach) continue;       // delante del botón (z negativa = hacia el usuario)
+                if (l.z > PinchBehind || l.z < -PinchReach) continue;       // delante del botón (z negativa = hacia el usuario)
                 float dx = Mathf.Max(0f, Mathf.Abs(l.x) - b.size.x * 0.5f);
                 float dy = Mathf.Max(0f, Mathf.Abs(l.y) - b.size.y * 0.5f);
                 float planar = Mathf.Sqrt(dx * dx + dy * dy);

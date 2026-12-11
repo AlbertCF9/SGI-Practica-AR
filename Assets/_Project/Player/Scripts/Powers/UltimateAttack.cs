@@ -244,7 +244,7 @@ namespace SGI.Player
 
         EnergyShield m_Shield;
 
-        /// <summary>Con los puños cruzados del escudo no se carga el definitivo (los dos usan el puño).</summary>
+        /// <summary>Con el escudo puesto (puño izquierdo) no se carga el definitivo (los dos usan el puño).</summary>
         bool ShieldUp()
         {
             if (m_Shield == null) m_Shield = FindFirstObjectByType<EnergyShield>();

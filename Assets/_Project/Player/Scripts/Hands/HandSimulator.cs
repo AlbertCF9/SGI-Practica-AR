@@ -14,7 +14,7 @@ namespace SGI.Player
     ///                  Espacio: bajar el pulgar (disparar) · U: palma hacia arriba (on/off)
     ///   Mano izquierda: Q (mantener): palma hacia la cara · E: abierta / relajada
     ///   Las dos manos: C (mantener): cargar el rayo · soltar C: empujar y disparar
-    ///                  G (mantener): brazos cruzados (escudo)
+    ///                  G (mantener): puño izquierdo levantado (escudo; la derecha puede disparar)
     ///   Ataque definitivo: 2 (puño) + U (palma arriba) para acumular, y 3 (abrir) para explotar
     /// </summary>
     [DefaultExecutionOrder(-90)]
@@ -70,8 +70,9 @@ namespace SGI.Player
             var t = cam.transform;
             if (shield)
             {
-                FillCrossed(tracker.Left, t, -1f);
-                FillCrossed(tracker.Right, t, 1f);
+                // Escudo: puño izquierdo levantado delante; la derecha sigue con su gesto (se puede disparar)
+                FillLeftFist(tracker.Left, t);
+                FillRight(tracker.Right, t, thumbDown);
             }
             else if (charging || m_PushTimer > 0f)
             {
@@ -98,22 +99,22 @@ namespace SGI.Player
         float m_PushTimer;
         bool m_WasCharging;
 
-        /// <summary>Brazos cruzados: cada mano al lado contrario, palmas hacia fuera.</summary>
-        void FillCrossed(HandState s, Transform cam, float sideSign)
+        /// <summary>Puño izquierdo levantado delante del pecho, nudillos hacia delante (escudo).</summary>
+        void FillLeftFist(HandState s, Transform cam)
         {
             s.isTracked = true;
             s.hasJoints = false;
-            s.palmPosition = cam.TransformPoint(new Vector3(-0.07f * sideSign, -0.22f, 0.3f));
+            s.palmPosition = cam.TransformPoint(new Vector3(-0.08f, -0.25f, 0.32f));
             s.wristPosition = s.palmPosition - cam.up * 0.07f;
-            s.palmNormal = cam.forward;
+            s.palmNormal = cam.right; // palma hacia el centro, ni arriba ni hacia la cara
             s.palmRotation = Quaternion.LookRotation(cam.up, -s.palmNormal);
             s.indexDirection = cam.up;
             s.indexKnuckle = s.palmPosition + cam.up * 0.05f;
-            s.indexTip = s.palmPosition + cam.up * 0.12f;
-            s.thumbTip = s.palmPosition + cam.right * sideSign * 0.05f;
-            s.pinchDistance = 0.09f;
-            s.thumbToIndexDistance = 0.08f;
-            Set(s, 1f, 1f, 1f, 1f, 1f);
+            s.indexTip = s.palmPosition + cam.forward * 0.03f;
+            s.thumbTip = s.palmPosition + cam.forward * 0.04f;
+            s.pinchDistance = 0.05f;
+            s.thumbToIndexDistance = 0.03f;
+            Set(s, 0.2f, 0f, 0f, 0f, 0f);
         }
 
         void FillCharge(HandState s, Transform cam, float sideSign, float push)
