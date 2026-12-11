@@ -27,6 +27,20 @@ namespace SGI.Player
         [SerializeField] float roomWait = 4f;
 
         public Phase Current { get; private set; } = Phase.Start;
+
+        /// <summary>
+        /// Poderes activos. Con el panel de inicio o de resultados delante, los gestos de poder no hacen nada:
+        /// la mano solo sirve para apuntar y pellizcar (clic) en los botones.
+        /// </summary>
+        public static bool PowersEnabled
+        {
+            get
+            {
+                var f = Instance;
+                if (f == null) return true;
+                return !(f.StartPanel != null && f.StartPanel.Visible) && !(f.ResultsPanel != null && f.ResultsPanel.Visible);
+            }
+        }
         public PokePanel StartPanel { get; private set; }
         public PokePanel ResultsPanel { get; private set; }
         public MenuButton FreeButton { get; private set; }
@@ -39,6 +53,7 @@ namespace SGI.Player
         TextMesh m_RoomText, m_ResultsTitle, m_ResultsText;
         float m_StartTime;
         bool m_EndingGame;
+        float m_BlockedUntil;   // se pulsó empezar sin sala: el aviso sale en rojo unos segundos
         WaveDirector m_Director;
 
         void Awake() => Instance = this;
@@ -56,11 +71,16 @@ namespace SGI.Player
             ShowStart();
         }
 
-        void OnEnable() => GameEvents.PlayerDied += OnPlayerDied;
+        void OnEnable()
+        {
+            GameEvents.PlayerDied += OnPlayerDied;
+            GameEvents.PlayerRespawned += OnPlayerRespawned;
+        }
 
         void OnDisable()
         {
             GameEvents.PlayerDied -= OnPlayerDied;
+            GameEvents.PlayerRespawned -= OnPlayerRespawned;
             if (m_Director != null) { m_Director.GameStarted -= OnGameStarted; m_Director.GameStopped -= OnGameStopped; }
         }
 
@@ -82,9 +102,9 @@ namespace SGI.Player
             m_RoomText = p.AddText("Buscando la sala...", 0.095f, 0.55f, Color.white);
             p.AddText("Pistola: índice estirado y baja el pulgar · Rayo: junta las manos y empuja\n" +
                       "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
-            FreeButton = p.AddButton("Modo libre", -0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Sandbox));
-            WavesButton = p.AddButton("Oleadas", 0.17f, -0.105f, 0.3f, 0.085f, () => Begin(GameMode.Waves));
-            p.AddText("Toca un botón con la punta del índice derecho", -0.215f, 0.45f, new Color(0.6f, 0.65f, 0.7f));
+            FreeButton = p.AddButton("Modo libre", -0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Sandbox));
+            WavesButton = p.AddButton("Oleadas", 0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Waves));
+            p.AddText("Apunta a un botón con la mano derecha y pellizca (o tócalo con el índice)", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));
             StartPanel = p;
         }
 
@@ -102,6 +122,15 @@ namespace SGI.Player
 
         void Begin(GameMode mode)
         {
+            if (!Application.isEditor && !RoomNavMesh.CanPlay)
+            {
+                // El clic ha llegado, pero falta la sala de Meta: se avisa en vez de no hacer nada
+                m_BlockedUntil = Time.time + 4f;
+                UpdateRoomStatus();
+                var head = PlayerRef.Head;
+                if (head != null) ProceduralSfx.Play(ProceduralSfx.Hurt, head.position, 0.25f, 1.6f);
+                return;
+            }
             HookDirector();
             var s = GameSettings.Instance;
             if (s.mode != mode) { s.mode = mode; s.NotifyChanged(); }
@@ -154,8 +183,24 @@ namespace SGI.Player
         {
             HookDirector();
             if (Current != Phase.Playing || m_Director == null || !m_Director.Running) return;
-            if (m_Director.Mode != GameMode.Waves) return; // modo libre: se reaparece solo
-            EndGame();
+            if (m_Director.Mode == GameMode.Waves) { EndGame(); return; }
+
+            // Modo libre: desaparecen los zombis y las manchas, y al reaparecer la partida empieza de nuevo
+            m_EndingGame = true;           // que OnGameStopped no vuelva al panel de inicio
+            m_Director.StopGame();         // elimina a los zombis
+            m_EndingGame = false;
+            if (GoreSystem.Instance) GoreSystem.Instance.ClearRoom();
+            m_RestartOnRespawn = true;
+        }
+
+        bool m_RestartOnRespawn;
+
+        void OnPlayerRespawned()
+        {
+            if (!m_RestartOnRespawn) return;
+            m_RestartOnRespawn = false;
+            HookDirector();
+            if (Current == Phase.Playing && m_Director != null && !m_Director.Running) m_Director.StartGame();
         }
 
         void EndGame()
@@ -187,6 +232,8 @@ namespace SGI.Player
         {
             HookDirector();
             if (Current == Phase.Start) UpdateRoomStatus();
+            // En el panel de inicio se ven los puntos que mide el sensor, para saber qué falta por mirar
+            FallbackRoom.ShowScan = Current == Phase.Start;
 
             // Editor: Intro pulsa el primer botón del panel visible
             var kb = Keyboard.current;
@@ -197,20 +244,52 @@ namespace SGI.Player
             }
         }
 
+        /// <summary>Qué falta exactamente para poder jugar: suelo, paredes o la NavMesh.</summary>
+        static string MissingRoomText()
+        {
+            RoomModel.RealLayoutStats(out float floor, out int walls);
+            string floorTxt = floor > 0.5f ? $"suelo sí ({floor:0.0} m2)" : (floor > 0f ? $"suelo pequeño ({floor:0.0} m2, mín. 0,5)" : "suelo NO");
+            string wallTxt = $"paredes {walls}/3";
+            string navTxt;
+            if (floor <= 0.5f || walls < 3) navTxt = "rutas: esperando la sala";
+            else if (RoomNavMesh.LastWalkable < 0f) navTxt = "rutas: calculando...";
+            else if (RoomNavMesh.LastWalkable <= 0.1f) navTxt = $"rutas NO ({RoomNavMesh.LastWalkable:0.0} m2 caminables)";
+            else navTxt = $"rutas: {RoomNavMesh.LastWalkable:0.0} m2, ajustando...";
+            string hint = floor <= 0.5f || walls < 3
+                ? "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\nSi ya lo hiciste, revisa el permiso de datos espaciales."
+                : "La sala está, pero las rutas aún no están listas: espera unos segundos.";
+            return $"Sala de Meta: {floorTxt} · {wallTxt} · {navTxt}\n{hint}";
+        }
+
         void UpdateRoomStatus()
         {
             if (m_RoomText == null) return;
-            if (RoomModel.HasData)
+            if (FallbackRoom.IsActive)
+            {
+                string floor = FallbackRoom.FloorMeasured ? "suelo medido" : "mira al suelo";
+                string meta = MetaRoomSetup.LastMessage;
+                m_RoomText.text = $"Midiendo la sala con el sensor: {floor}, {FallbackRoom.MeasuredWalls}/4 paredes, {FallbackRoom.FurnitureFound} muebles\n" +
+                                  (string.IsNullOrEmpty(meta)
+                                      ? "Gira despacio mirando suelo, paredes y muebles: se dibujan en verde, azul y naranja."
+                                      : meta);
+                m_RoomText.color = new Color(1f, 0.85f, 0.4f);
+            }
+            else if (RoomNavMesh.CanPlay)
             {
                 int surfaces = RoomModel.Surfaces.Count, furniture = 0;
                 foreach (var _ in RoomModel.Furniture()) furniture++;
                 bool door = RoomModel.MainDoor() != null;
-                m_RoomText.text = $"Sala detectada: {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
+                m_RoomText.text = $"Sala Meta: {RoomModel.FloorArea:0.0} m2; {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
                 m_RoomText.color = new Color(0.45f, 1f, 0.55f);
+            }
+            else if (Time.time < m_BlockedUntil)
+            {
+                m_RoomText.text = "NO SE PUEDE EMPEZAR TODAVÍA. " + MissingRoomText();
+                m_RoomText.color = new Color(1f, 0.35f, 0.3f);
             }
             else if (Time.time - m_StartTime > roomWait)
             {
-                m_RoomText.text = "No se detecta la sala. En las gafas: Ajustes › Entorno físico ›\nConfiguración del espacio (marca paredes, puerta y muebles)";
+                m_RoomText.text = MissingRoomText();
                 m_RoomText.color = new Color(1f, 0.75f, 0.3f);
             }
         }

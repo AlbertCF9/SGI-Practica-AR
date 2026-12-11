@@ -5,8 +5,10 @@ namespace SGI.Player
 {
     /// <summary>
     /// B2 · Disparo rápido con la "pistola con los dedos".
-    /// Se dispara bajando el pulgar (como el percutor de una pistola). Con GameSettings.quickShotAutoFire
-    /// dispara solo mientras se mantiene el gesto. Funciona con las dos manos.
+    /// Se dispara con un pequeño golpe de muñeca hacia arriba, como el retroceso al simular un disparo: el dedo
+    /// sube rápido y el disparo sale en la dirección de justo antes del golpe. Opcionalmente también bajando el
+    /// pulgar (GameSettings.quickShotThumbTrigger; en el editor siempre, para el simulador). Con
+    /// GameSettings.quickShotAutoFire dispara solo mientras se mantiene el gesto. Funciona con las dos manos.
     /// </summary>
     public class QuickShot : MonoBehaviour
     {
@@ -28,6 +30,28 @@ namespace SGI.Player
         readonly float[] m_MuzzlePulse = new float[2];
         MaterialPropertyBlock m_Mpb;
 
+        // Puntería estable: al bajar el pulgar la mano se mueve un poco y el dedo cambia de dirección justo al
+        // disparar. Se guarda la dirección de los últimos fotogramas y se dispara con la de ~0,1 s antes.
+        const int HistSize = 24;
+        const float AimDelay = 0.1f;
+        readonly Vector3[,] m_HistPos = new Vector3[2, HistSize];
+        readonly Vector3[,] m_HistDir = new Vector3[2, HistSize];
+        readonly float[,] m_HistTime = new float[2, HistSize];
+        readonly int[] m_HistIdx = new int[2];
+        readonly LineRenderer[] m_AimLine = new LineRenderer[2];
+        const float MinAimAssist = 12f; // la ayuda para apuntar nunca baja de este ángulo (en las gafas cuesta más)
+
+        // Retroceso: el dedo sube más de FlickRate grados/s tras apuntar al menos FlickAim s
+        const float FlickRate = 160f;
+        const float FlickRearm = 40f;
+        const float FlickAim = 0.2f;
+        const float FlickAimDelay = 0.16f; // dirección de antes de empezar a subir el dedo
+        readonly float[] m_PrevPitch = new float[2];
+        readonly float[] m_PitchRate = new float[2];
+        readonly float[] m_GunTime = new float[2];
+        readonly bool[] m_FlickArmed = { true, true };
+        float m_AimDelayOverride = -1f;
+
         /// <summary>Disparos y aciertos desde que empezó la escena (la puntuación calcula la precisión).</summary>
         public int ShotsFired { get; private set; }
         public int ShotsHit { get; private set; }
@@ -44,7 +68,51 @@ namespace SGI.Player
             if (boltPrefab) m_Bolts = new ComponentPool<EnergyBolt>(boltPrefab, poolRoot, 8);
             if (impactPrefab) m_Impacts = new ComponentPool<ImpactFx>(impactPrefab, poolRoot, 6);
             m_Mpb = new MaterialPropertyBlock();
-            for (int i = 0; i < 2; i++) m_Muzzle[i] = CreateMuzzle((HandSide)i);
+            for (int i = 0; i < 2; i++)
+            {
+                m_Muzzle[i] = CreateMuzzle((HandSide)i);
+                m_AimLine[i] = CreateAimLine((HandSide)i);
+            }
+        }
+
+        /// <summary>Línea tenue que sale del dedo mientras se hace la pistola: enseña hacia dónde irá el disparo.</summary>
+        LineRenderer CreateAimLine(HandSide side)
+        {
+            var go = new GameObject($"AimLine_{side}");
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            var shader = Shader.Find("Sprites/Default");
+            if (shader != null) lr.sharedMaterial = new Material(shader) { renderQueue = 3050 };
+            lr.positionCount = 2;
+            lr.useWorldSpace = true;
+            lr.startWidth = 0.006f;
+            lr.endWidth = 0.001f;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.enabled = false;
+            return lr;
+        }
+
+        void RecordAim(int i, HandState s)
+        {
+            int k = m_HistIdx[i] = (m_HistIdx[i] + 1) % HistSize;
+            m_HistPos[i, k] = s.indexTip;
+            m_HistDir[i, k] = s.indexDirection;
+            m_HistTime[i, k] = Time.time;
+        }
+
+        /// <summary>Origen y dirección de hace ~AimDelay segundos (si hay historial de la pistola).</summary>
+        void StableAim(int i, HandState s, out Vector3 tip, out Vector3 dir)
+        {
+            tip = s.indexTip; dir = s.indexDirection;
+            float target = Time.time - (m_AimDelayOverride > 0f ? m_AimDelayOverride : AimDelay);
+            for (int n = 0; n < HistSize; n++)
+            {
+                int k = (m_HistIdx[i] - n + HistSize) % HistSize;
+                float t = m_HistTime[i, k];
+                if (t <= 0f || Time.time - t > 0.5f) break;          // historial viejo o vacío
+                tip = m_HistPos[i, k]; dir = m_HistDir[i, k];
+                if (t <= target) break;
+            }
         }
 
         Transform CreateMuzzle(HandSide side)
@@ -72,7 +140,37 @@ namespace SGI.Player
 
         void OnThumbTriggered(HandSide side)
         {
-            if (!GameSettings.Instance.quickShotAutoFire) TryFire(side);
+            var s = GameSettings.Instance;
+            if (s.quickShotAutoFire) return;
+            if (s.quickShotThumbTrigger || Application.isEditor) TryFire(side);
+        }
+
+        /// <summary>Detecta el golpe de muñeca hacia arriba (subida rápida del dedo) con la pistola puesta.</summary>
+        void UpdateFlick(int i, bool gun, HandState s, float dt)
+        {
+            float pitch = Mathf.Asin(Mathf.Clamp(s.indexDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
+            if (!gun || dt <= 0f)
+            {
+                m_GunTime[i] = 0f; m_PitchRate[i] = 0f; m_PrevPitch[i] = pitch; m_FlickArmed[i] = true;
+                return;
+            }
+            float rate = (pitch - m_PrevPitch[i]) / dt;
+            m_PrevPitch[i] = pitch;
+            m_PitchRate[i] = Mathf.Lerp(m_PitchRate[i], rate, 0.6f);   // suaviza el ruido del seguimiento
+            m_GunTime[i] += dt;
+
+            if (!m_FlickArmed[i])
+            {
+                if (m_PitchRate[i] < FlickRearm) m_FlickArmed[i] = true; // vuelve a estar listo al parar
+                return;
+            }
+            if (m_GunTime[i] >= FlickAim && m_PitchRate[i] > FlickRate && !GameSettings.Instance.quickShotAutoFire)
+            {
+                m_FlickArmed[i] = false;
+                m_AimDelayOverride = FlickAimDelay;
+                TryFire((HandSide)i);
+                m_AimDelayOverride = -1f;
+            }
         }
 
         void Update()
@@ -89,11 +187,29 @@ namespace SGI.Player
             {
                 var side = (HandSide)i;
                 m_Cooldown[i] -= Time.deltaTime;
-                bool gun = detector.GetPose(side) == HandPose.FingerGun;
+                bool gun = GameFlow.PowersEnabled && detector.GetPose(side) == HandPose.FingerGun;
 
+                if (gun) RecordAim(i, detector.GetState(side));
+                UpdateFlick(i, gun, detector.GetState(side), Time.deltaTime);
                 if (gun && settings.quickShotAutoFire) TryFire(side);
                 UpdateMuzzle(side, gun, settings.energyColor);
+                UpdateAimLine(i, gun, settings.energyColor);
             }
+        }
+
+        void UpdateAimLine(int i, bool visible, Color color)
+        {
+            var lr = m_AimLine[i];
+            if (lr == null) return;
+            lr.enabled = visible;
+            if (!visible) return;
+            var s = detector.GetState((HandSide)i);
+            StableAim(i, s, out Vector3 tip, out Vector3 dir);
+            lr.SetPosition(0, tip + dir * 0.03f);
+            lr.SetPosition(1, tip + dir * 1.2f);
+            Color c = new Color(Mathf.Clamp01(color.r), Mathf.Clamp01(color.g), Mathf.Clamp01(color.b), 0.35f);
+            lr.startColor = c;
+            lr.endColor = new Color(c.r, c.g, c.b, 0f);
         }
 
         void UpdateMuzzle(HandSide side, bool visible, Color color)
@@ -116,15 +232,20 @@ namespace SGI.Player
         public bool TryFire(HandSide side)
         {
             if (m_Bolts == null || detector == null) return false;
+            // Mientras se usa un menú o un panel (o se apunta a un botón) la pistola no dispara: hacer la pistola
+            // con el índice para pulsar botones no debe soltar disparos, tampoco con el disparo automático
+            if (!GameFlow.PowersEnabled || WristMenu.AnyOpen || PinchPointer.IsPointing) return false;
             int i = (int)side;
+            var hs = detector.GetState(side);
+            if (hs != null && PokePanel.IsNear(hs.indexTip)) return false;
             var settings = GameSettings.Instance;
             if (m_Cooldown[i] > 0f) return false;
             if (detector.GetPose(side) != HandPose.FingerGun) return false;
 
             var s = detector.GetState(side);
-            Vector3 origin = s.indexTip + s.indexDirection * 0.03f;
-            Vector3 dir = s.indexDirection;
-            if (settings.aimAssist) dir = ApplyAimAssist(origin, dir, settings.aimAssistAngle);
+            StableAim(i, s, out Vector3 tip, out Vector3 dir);
+            Vector3 origin = tip + dir * 0.03f;
+            if (settings.aimAssist) dir = ApplyAimAssist(origin, dir, Mathf.Max(settings.aimAssistAngle, MinAimAssist));
 
             m_Cooldown[i] = settings.quickShotCooldown;
             m_MuzzlePulse[i] = 1f;

@@ -81,6 +81,15 @@ namespace SGI.Player
             return NewRecord;
         }
 
+        /// <summary>Puntos extra (por ejemplo, al matar al jefe, A13). Solo cuenta durante la partida.</summary>
+        public void AddBonus(Vector3 position, int points)
+        {
+            var dir = WaveDirector.Instance;
+            if (dir == null || !dir.Running || points <= 0) return;
+            Score += points;
+            PointsScored?.Invoke(position, points, Combo);
+        }
+
         void OnKill(Vector3 position, Vector3 direction)
         {
             var dir = WaveDirector.Instance;

@@ -88,7 +88,7 @@ namespace SGI.Player
             }
             else
             {
-                h.candidateTime += Time.deltaTime;
+                h.candidateTime += Time.unscaledDeltaTime; // también con el juego en pausa (menú abierto)
             }
 
             if (h.candidate != h.pose && (h.candidateTime >= confirmTime || h.candidate == HandPose.None))

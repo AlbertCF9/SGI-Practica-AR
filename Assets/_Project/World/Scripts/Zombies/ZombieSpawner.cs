@@ -49,12 +49,32 @@ namespace SGI.World
         }
 
         /// <summary>
+        /// A13 · Hace aparecer el jefe a cierta distancia delante del jugador (para probarlo sin esperar a la
+        /// quinta oleada: menú de la muñeca o Mayús + 5 en el editor). Devuelve null si no cabe.
+        /// </summary>
+        public static Zombie SpawnBossInFront(float distance = 3f)
+        {
+            var cam = Camera.main;
+            if (cam == null) return null;
+            Vector3 fwd = cam.transform.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            Vector3 pos = cam.transform.position + fwd.normalized * distance;
+            pos.y = RoomModel.HasData ? RoomModel.FloorY : 0f;
+            if (RoomNavMesh.TrySample(pos, 1.5f, out Vector3 nav)) pos = nav;
+            var z = Spawn(pos, ZombieTypes.Walker);
+            if (z != null) z.MakeBoss();
+            return z;
+        }
+
+        /// <summary>
         /// A4 · Hace aparecer un zombi que sale de un portal o de la puerta (ver Zombie.ActivateEmerging).
         /// Devuelve null si se ha llegado al máximo (maxAlive &lt;= 0: GameSettings.maxZombies).
         /// </summary>
         public static Zombie SpawnEmerging(Vector3 inside, Vector3 outDir, Vector4 clipPlane, float distance, int maxAlive = 0)
         {
             if (Instance == null) return null;
+            if (!Application.isEditor) return Spawn(inside + outDir * distance);
             int max = maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies;
             if (Instance.ActiveCount >= max) return null;
             var z = Instance.m_Free.Count > 0 ? Instance.m_Free.Pop() : Instance.Create(true);
@@ -75,6 +95,15 @@ namespace SGI.World
         Zombie SpawnInternal(Vector3 position)
         {
             if (ActiveCount >= GameSettings.Instance.maxZombies) return null;
+            if (!Application.isEditor)
+            {
+                if (!RoomNavMesh.CanPlay || !RoomNavMesh.TrySample(position, 0.25f, out var valid)) return null;
+                var head = Camera.main;
+                if (head == null || !RoomNavMesh.TrySample(new Vector3(head.transform.position.x, RoomModel.FloorY, head.transform.position.z), 1f, out var target)) return null;
+                var path = new UnityEngine.AI.NavMeshPath();
+                if (!UnityEngine.AI.NavMesh.CalculatePath(valid, target, UnityEngine.AI.NavMesh.AllAreas, path) || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) return null;
+                position = valid;
+            }
 
             var z = m_Free.Count > 0 ? m_Free.Pop() : Create(true);
             if (z == null) return null;

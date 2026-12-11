@@ -26,6 +26,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _DepthBias: 0.03
+    - _Flash: 0
+    - _Mottle: 0.35
     - _NearEnd: 0.35
     - _NearMinAlpha: 0.25
     - _NearStart: 0.9
@@ -36,7 +38,9 @@ Material:
     m_Colors:
     - _BaseColor: {r: 0, g: 0, b: 0, a: 1}
     - _ClipPlane: {r: 0, g: 0, b: 0, a: 1}
+    - _ClothColor: {r: 0.27999997, g: 0.21999997, b: 0.19999996, a: 1}
     - _EmissionColor: {r: 1.6, g: 0.15, b: 0.05, a: 1}
+    - _PantsColor: {r: 0.16999996, g: 0.17999998, b: 0.21999997, a: 1}
     - _RimColor: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

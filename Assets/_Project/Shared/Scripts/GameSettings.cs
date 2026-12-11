@@ -33,7 +33,7 @@ namespace SGI.Shared
         [Header("Modo")]
         public GameMode mode = GameMode.Sandbox;
         [Tooltip("Duración de cada oleada en segundos (modo juego).")]
-        public float waveDuration = 60f;
+        public float waveDuration = 30f;
         [Tooltip("Descanso entre oleadas en segundos.")]
         public float waveBreak = 8f;
         [Range(1, 10)] public int startDifficulty = 1;
@@ -60,6 +60,8 @@ namespace SGI.Shared
         [Range(0f, 1f)] public float gestureSensitivity = 0.5f;
         [Tooltip("Si está activo, la pistola dispara sola mientras se mantiene el gesto (sin bajar el pulgar).")]
         public bool quickShotAutoFire = false;
+        [Tooltip("Disparar también bajando el pulgar. Por defecto se dispara con un golpe de muñeca hacia arriba (retroceso).")]
+        public bool quickShotThumbTrigger = false;
         public float quickShotDamage = 25f;
         public float quickShotCooldown = 0.18f;
         public float quickShotSpeed = 14f;

@@ -69,6 +69,7 @@ namespace SGI.Player
 
         void OnEnable()
         {
+            Instance = this;
             GameEvents.PortalOpening += OnPortalOpening;
             var sk = ScoreKeeper.Instance;
             if (sk != null) sk.PointsScored += OnPoints;
@@ -76,6 +77,7 @@ namespace SGI.Player
 
         void OnDisable()
         {
+            if (Instance == this) Instance = null;
             GameEvents.PortalOpening -= OnPortalOpening;
             var sk = ScoreKeeper.Instance;
             if (sk != null) sk.PointsScored -= OnPoints;
@@ -84,6 +86,26 @@ namespace SGI.Player
         bool m_ScoreHooked;
 
         void OnPortalOpening(Vector3 pos) => m_Warnings.Add(new Warning { pos = pos, until = Time.time + warningSeconds });
+
+        public static GameHud Instance { get; private set; }
+
+        /// <summary>Texto flotante en el mundo que sube y se desvanece (puntos, "¡BLOQUEADO!", "ESCUDO"...).</summary>
+        public void ShowPopup(Vector3 pos, string text, Color color, float scale = 1.1f)
+        {
+            Popup p = null;
+            foreach (var x in m_Popups) if (x.t <= 0f) { p = x; break; }
+            if (p == null)
+            {
+                p = new Popup { text = MakeText(transform, Vector3.zero, 1.1f, TextAnchor.MiddleCenter) };
+                m_Popups.Add(p);
+            }
+            p.t = 1.2f;
+            p.pos = pos;
+            p.text.text = text;
+            p.text.color = color;
+            p.text.transform.localScale = Vector3.one * (scale / 1.1f);
+            p.text.gameObject.SetActive(true);
+        }
 
         void OnPoints(Vector3 pos, int points, int combo)
         {
@@ -96,6 +118,7 @@ namespace SGI.Player
             }
             p.t = 1.2f;
             p.pos = pos + Vector3.up * 0.3f;
+            p.text.transform.localScale = Vector3.one;
             p.text.text = combo > 1 ? $"+{points}  x{combo}" : $"+{points}";
             p.text.color = combo > 1 ? new Color(1f, 0.85f, 0.2f) : Color.white;
             p.text.gameObject.SetActive(true);

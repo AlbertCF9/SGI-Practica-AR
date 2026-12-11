@@ -105,7 +105,7 @@ namespace SGI.World
         {
             m_Candidates.Clear();
             HasDoor = false;
-            if (!RoomModel.HasData) { SyncActive(); return; }
+            if (!RoomModel.HasData || (!Application.isEditor && !RoomNavMesh.CanPlay)) { SyncActive(); return; }
             float floorY = RoomModel.FloorY;
 
             var door = RoomModel.MainDoor();
@@ -113,7 +113,7 @@ namespace SGI.World
             if (door != null)
             {
                 var c = door.Center;
-                var p = new SpawnPoint(new Vector3(c.x, floorY, c.z), door.Normal, true, false);
+                var p = new SpawnPoint(new Vector3(c.x, floorY, c.z), Inward(c, door.Normal), true, false);
                 if (IsClear(p, 0.5f)) { m_Candidates.Add(p); HasDoor = true; }
                 doorPos = p.position;
             }
@@ -138,7 +138,7 @@ namespace SGI.World
                     bool nearWindow = false;
                     foreach (var wc in windows) if (Flat(pos - wc).magnitude < doorWindowClearance) nearWindow = true;
                     if (nearWindow) continue;
-                    var sp = new SpawnPoint(pos, n, false, false);
+                    var sp = new SpawnPoint(pos, Inward(pos, n), false, false);
                     if (IsClear(sp, 0.4f)) m_Candidates.Add(sp);
                 }
             }
@@ -146,6 +146,15 @@ namespace SGI.World
         }
 
         /// <summary>El zombi cabe delante: no hay muebles y (si ya hay NavMesh) se puede llegar andando.</summary>
+        Vector3 Inward(Vector3 pos, Vector3 normal)
+        {
+            normal.y = 0f;
+            normal.Normalize();
+            foreach (var floor in RoomModel.Of(SurfaceType.Floor))
+                if (Vector3.Dot(normal, floor.Center - pos) < 0f) return -normal;
+            return normal;
+        }
+
         bool IsClear(SpawnPoint p, float navTolerance)
         {
             int furniture = 1 << Mathf.Max(0, Layers.Index(Layers.Furniture));
@@ -153,7 +162,8 @@ namespace SGI.World
             var rot = Quaternion.LookRotation(p.normal, Vector3.up);
             if (Physics.CheckBox(front, new Vector3(0.35f, 0.65f, 0.4f), rot, furniture, QueryTriggerInteraction.Ignore))
                 return false;
-            if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(p.position + p.normal * (insideOffset + 0.4f), navTolerance + 0.3f, out _))
+            if (!Application.isEditor && !RoomNavMesh.CanPlay) return false;
+            if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(p.position + p.normal * (insideOffset + 0.4f), navTolerance, out _))
                 return false;
             return true;
         }
@@ -231,7 +241,7 @@ namespace SGI.World
 
         bool RequestInternal(int maxAlive)
         {
-            if (IsClosed || ZombieSpawner.Instance == null) return false;
+            if (IsClosed || ZombieSpawner.Instance == null || (!Application.isEditor && !RoomNavMesh.CanPlay)) return false;
             int max = maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies;
             if (ZombieSpawner.Instance.ActiveCount + PendingCount >= max) return false;
 
@@ -254,6 +264,13 @@ namespace SGI.World
         void OnPortalOpened(Portal p, int max)
         {
             var sp = p.Point;
+            if (!Application.isEditor)
+            {
+                if (!RoomNavMesh.CanPlay || !IsClear(sp, 0.4f)) return;
+                Vector3 entry = sp.position + sp.normal * (insideOffset + 0.4f);
+                if (RoomNavMesh.TrySample(entry, 0.4f, out var nav)) ZombieSpawner.Spawn(nav);
+                return;
+            }
             Vector3 inside = sp.position - sp.normal * insideOffset;
             ZombieSpawner.SpawnEmerging(inside, sp.normal, sp.ClipPlane, emergeDistance + insideOffset * 0.5f, max);
         }
@@ -266,9 +283,17 @@ namespace SGI.World
             if (head == null) return false;
             Vector3 dir = Quaternion.Euler(0f, Random.Range(-60f, 60f), 0f) * Flat(head.forward).normalized;
             Vector3 pos = head.position + dir * 3f;
-            if (RoomNavMesh.TrySample(pos, 2f, out Vector3 nav)) pos = nav;
+            if (RoomNavMesh.TrySample(new Vector3(pos.x, RoomModel.FloorY, pos.z), 1f, out Vector3 nav)) pos = nav;
+            else if (!Application.isEditor) return false;
             GameEvents.RaisePortalOpening(pos);
             return ZombieSpawner.Spawn(pos) != null;
+        }
+
+        /// <summary>Cierra los portales que estaban avisando sin que salga su zombi (al parar la partida).</summary>
+        public static void CancelPending()
+        {
+            if (Instance == null) return;
+            foreach (var p in Instance.m_Portals) p.ForceClose();
         }
 
         /// <summary>Cierra todos los portales durante unos segundos (contrato con B: ataque definitivo).</summary>

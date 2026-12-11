@@ -148,7 +148,7 @@ namespace SGI.Player
             m_PrevMid = mid;
             m_HasPrev = bothTracked;
 
-            bool pose = bothTracked && IsChargePose(L, R, cam.transform, out m_AimDir);
+            bool pose = GameFlow.PowersEnabled && bothTracked && IsChargePose(L, R, cam.transform, out m_AimDir);
 
             switch (m_State)
             {
@@ -168,7 +168,7 @@ namespace SGI.Player
                     }
 
                     // Empuje hacia delante = disparo (también durante el margen tras perder el gesto)
-                    if (m_Charge >= minCharge && Vector3.Dot(m_Velocity, m_AimDir) > pushSpeed)
+                    if (GameFlow.PowersEnabled && m_Charge >= minCharge && Vector3.Dot(m_Velocity, m_AimDir) > pushSpeed)
                     {
                         Fire(mid, m_AimDir);
                         break;

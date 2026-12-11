@@ -35,10 +35,27 @@ namespace SGI.World
 
         void OnEnable()
         {
-            RequestScenePermission();
             if (planeManager != null) planeManager.trackablesChanged.AddListener(OnPlanesChanged);
             if (boundingBoxManager != null) boundingBoxManager.trackablesChanged.AddListener(OnBoxesChanged);
             if (meshManager != null) meshManager.meshesChanged += OnMeshesChanged;
+            RequestScenePermission();
+#if !(UNITY_ANDROID && !UNITY_EDITOR)
+            EnableOcclusionIfSupported();
+#endif
+        }
+
+        /// <summary>
+        /// El AROcclusionManager empieza apagado en la escena. Solo se enciende si hay subsistema de profundidad:
+        /// si se enciende sin él, AR Foundation lanza un NullReferenceException al apagarlo (al salir de Play).
+        /// En las gafas lo enciende RestartManagers cuando hay permiso de escena.
+        /// </summary>
+        static void EnableOcclusionIfSupported()
+        {
+            var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            if (occlusion == null || occlusion.enabled) return;
+            var list = new System.Collections.Generic.List<UnityEngine.XR.ARSubsystems.XROcclusionSubsystem>();
+            SubsystemManager.GetSubsystems(list);
+            if (list.Count > 0) occlusion.enabled = true;
         }
 
         void OnDisable()
@@ -48,13 +65,41 @@ namespace SGI.World
             if (meshManager != null) meshManager.meshesChanged -= OnMeshesChanged;
         }
 
-        /// <summary>Los planos y las cajas de Meta solo llegan si la app tiene el permiso de escena.</summary>
-        static void RequestScenePermission()
+        /// <summary>
+        /// Los planos, las cajas y la malla de Meta solo llegan si la app tiene el permiso de escena. Si se
+        /// concede después de arrancar, los gestores ya habían fallado al empezar: se reinician para cargar la sala.
+        /// </summary>
+        void RequestScenePermission()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission))
-                UnityEngine.Android.Permission.RequestUserPermission(ScenePermission);
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) { RestartManagers(); return; }
+            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, FindFirstObjectByType<AROcclusionManager>() })
+                if (b != null) b.enabled = false;
+            var callbacks = new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted += _ => RestartManagers();
+            callbacks.PermissionDenied += _ => Debug.LogWarning("[SGI] Spatial permission denied; game blocked.");
+            UnityEngine.Android.Permission.RequestUserPermission(ScenePermission, callbacks);
 #endif
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (focus && UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) RestartManagers();
+#endif
+        }
+
+        void RestartManagers()
+        {
+            // La oclusión por profundidad también necesita el permiso de escena antes de empezar
+            var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, occlusion })
+            {
+                if (b == null) continue;
+                b.enabled = false;
+                b.enabled = true;
+            }
+            Debug.Log("[SGI] Permiso de escena concedido: cargando la sala.");
         }
 
         // ------------------------------------------------------------------ planos
@@ -77,7 +122,7 @@ namespace SGI.World
                 new Vector3(plane.centerInPlaneSpace.x, 0f, plane.centerInPlaneSpace.y));
 
             plane.gameObject.layer = m_LayerMesh;
-            if (verbose) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
+            if (verbose || type == SurfaceType.Floor) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
         }
 
         // ------------------------------------------------------------------ cajas de muebles
@@ -117,7 +162,7 @@ namespace SGI.World
                 foreach (var mf in args.updated) ApplyMesh(mf);
             if (args.removed != null)
                 foreach (var mf in args.removed)
-                    if (mf != null && mf.TryGetComponent(out MeshRenderer r)) RoomModel.UnregisterMesh(r);
+                    if (mf != null && mf.TryGetComponent(out MeshRenderer r)) { RoomModel.UnregisterMesh(r); if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f); }
         }
 
         void ApplyMesh(MeshFilter mf)
@@ -125,6 +170,7 @@ namespace SGI.World
             if (mf == null) return;
             mf.gameObject.layer = m_LayerMesh;
             if (mf.TryGetComponent(out MeshRenderer r)) RoomModel.RegisterMesh(r);
+            if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f);
         }
     }
 }

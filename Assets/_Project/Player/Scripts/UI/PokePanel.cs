@@ -25,6 +25,32 @@ namespace SGI.Player
 
         public bool Visible => gameObject.activeSelf;
 
+        /// <summary>Paneles a la vista (inicio, resultados).</summary>
+        public static int VisibleCount => s_Visible.Count;
+        static readonly List<PokePanel> s_Visible = new List<PokePanel>();
+
+        /// <summary>Paneles a la vista ahora mismo (para que el pellizco elija entre sus botones).</summary>
+        public static IReadOnlyList<PokePanel> VisiblePanels => s_Visible;
+        public IReadOnlyList<MenuButton> Buttons => m_Buttons;
+
+        void OnEnable() { if (!s_Visible.Contains(this)) s_Visible.Add(this); }
+        void OnDisable() => s_Visible.Remove(this);
+
+        /// <summary>
+        /// La mano está cerca de un panel visible (pulsando sus botones): mientras tanto la pistola no dispara.
+        /// Lejos del panel sí se puede disparar.
+        /// </summary>
+        public static bool IsNear(Vector3 point, float distance = 0.2f)
+        {
+            foreach (var p in s_Visible)
+            {
+                if (p == null) continue;
+                Vector3 l = p.transform.InverseTransformPoint(point); // panel: x ancho, y alto, z grosor
+                if (Mathf.Abs(l.z) < distance && Mathf.Abs(l.x) < p.m_Width * 0.5f + 0.1f && Mathf.Abs(l.y) < 0.5f) return true;
+            }
+            return false;
+        }
+
         public static PokePanel Create(string name, Transform parent, Material panelMat, Material buttonMat, float width, float height)
         {
             var go = new GameObject(name);
@@ -101,11 +127,17 @@ namespace SGI.Player
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
 
-            // Solo se recoloca si el jugador ha girado mucho (para que no "persiga" la vista)
+            // Solo se recoloca si el jugador ha girado mucho o se ha alejado (para que no "persiga" la vista)
             if (!snap && m_Placed)
             {
                 Vector3 toPanel = Vector3.ProjectOnPlane(transform.position - cam.transform.position, Vector3.up);
-                if (Vector3.Angle(fwd, toPanel) < 45f) return;
+                bool turned = Vector3.Angle(fwd, toPanel) >= 45f;
+                bool far = toPanel.magnitude > m_Distance + 0.5f;
+                // Al arrancar, la cámara puede estar aún en el origen (y = 0, el suelo) mientras se pide el permiso
+                // de la sala y empieza el seguimiento: si luego la cabeza sube, el panel sube con ella
+                float dy = Mathf.Abs(transform.position.y - (cam.transform.position.y - 0.1f));
+                bool wrongHeight = dy > 0.3f;
+                if (!turned && !far && !wrongHeight) return;
             }
 
             Vector3 target = cam.transform.position + fwd * m_Distance - Vector3.up * 0.1f;

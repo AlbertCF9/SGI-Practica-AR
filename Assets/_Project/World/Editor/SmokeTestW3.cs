@@ -10,7 +10,8 @@ namespace SGI.EditorTools
 {
     /// <summary>
     /// Prueba automática de la semana 3 de A en la sala falsa de Sandbox_A:
-    /// A9 (cuatro tipos), A8 (trepar, saltar, pasar por debajo, rodear y esconderse) y A10 (shader).
+    /// A9 (cuatro tipos), A8 (trepar, saltar, pasar por debajo, rodear y esconderse), A10 (shader), A13 (jefe)
+    /// y el disparo con el zombi pegado a la mano.
     /// Menú: SGI › A · Prueba semana 3 (Play). Línea de comandos: -executeMethod SGI.EditorTools.SmokeTestW3.RunBatch
     /// La sala falsa: sofá en x 0,95–1,85 / z -0,1–1,7 (0,8 m de alto), mesa en x -2,1…-0,9 / z 1,2–1,8 (0,75 m)
     /// y estantería en x 2,1–2,5 / z 2,35–3,25 (1,8 m).
@@ -24,7 +25,8 @@ namespace SGI.EditorTools
 
         static readonly List<string> s_Errors = new List<string>();
         static readonly List<string> s_Results = new List<string>();
-        static int s_Step, s_Killed;
+        static int s_Step, s_Killed, s_BossDefeated;
+        static float s_HealthBefore;
         static double s_StepStart;
         static bool s_Failed;
         static Zombie s_Zombie;
@@ -64,6 +66,7 @@ namespace SGI.EditorTools
             s_StepStart = EditorApplication.timeSinceStartup;
             Application.logMessageReceived += OnLog;
             GameEvents.ZombieKilled += (_, __) => s_Killed++;
+            Zombie.BossDefeated += _ => s_BossDefeated++;
             EditorApplication.update += Tick;
         }
 
@@ -329,7 +332,72 @@ namespace SGI.EditorTools
                     break;
                 }
 
-                case 15:
+                case 15: // A13 · jefe final
+                {
+                    PlacePlayer(cam, new Vector3(0f, 1.6f, -1f), 0f);
+                    var normal = SpawnFor(new Vector3(-0.5f, 0f, 3f), ZombieTypes.Walker);
+                    float normalMax = normal != null ? normal.MaxHealth : 0f, normalHeight = normal != null ? normal.Height : 0f;
+                    var boss = SpawnFor(new Vector3(0.5f, 0f, 3f), ZombieTypes.Walker);
+                    Check("A13: aparece un zombi para el jefe", boss != null);
+                    if (boss == null) { Next(); break; }
+                    boss.MakeBoss();
+                    Check("A13: el jefe es más grande", boss.IsBoss && boss.transform.localScale.x > 1.4f && boss.Height > normalHeight * 1.25f);
+                    Check("A13: tiene mucha más vida (x10)", boss.MaxHealth >= normalMax * 9.9f);
+                    var bar = boss.GetComponent<BossHealthBar>();
+                    Check("A13: lleva barra de vida", bar != null && bar.enabled);
+                    int before = s_BossDefeated;
+                    boss.TakeDamage(new DamageInfo(25f, boss.ChestPoint, Vector3.forward, DamageSource.QuickShot));
+                    Check("A13: un disparo no lo mata", boss.IsAlive);
+                    boss.TakeDamage(new DamageInfo(10000f, boss.ChestPoint, Vector3.forward, DamageSource.QuickShot));
+                    Check("A13: al matarlo avisa de BossDefeated", !boss.IsAlive && s_BossDefeated == before + 1);
+                    s_Zombie = boss;
+                    Next();
+                    break;
+                }
+
+                case 16: // espera a que el jefe se recicle y comprueba que un zombi reutilizado vuelve a ser normal
+                    if (Elapsed > 3)
+                    {
+                        var z = SpawnFor(new Vector3(0f, 0f, 3f), ZombieTypes.Walker);
+                        Check("A13: un zombi reutilizado no es jefe", z != null && !z.IsBoss && Mathf.Approximately(z.transform.localScale.x, 1f));
+                        Next();
+                    }
+                    break;
+
+                case 17: // B2 · disparo con el zombi pegado a la mano: la bola nace dentro de él y aun así le da
+                {
+                    PlacePlayer(cam, new Vector3(0f, 1.6f, -1f), 0f);
+                    var z = SpawnFor(new Vector3(0f, 0f, 1.5f), ZombieTypes.Walker);
+                    if (z == null) { Check("B2: aparece el zombi pegado", false); Next(); break; }
+                    s_Zombie = z;
+                    Next();
+                    break;
+                }
+
+                case 18: // espera a que termine de salir del suelo y dispara desde dentro de su cuerpo
+                    if (s_Zombie == null || !s_Zombie.IsAlive) { Check("B2: el zombi pegado sigue vivo", false); Next(); Next(); break; }
+                    if (s_Zombie.RiseProgress >= 1f && Elapsed > 0.3)
+                    {
+                        s_HealthBefore = s_Zombie.Health;
+                        var go = new GameObject("TestBolt");
+                        go.transform.position = s_Zombie.ChestPoint - Vector3.forward * 0.12f; // dentro del cuerpo
+                        var bolt = go.AddComponent<SGI.Player.EnergyBolt>();
+                        bolt.Launch(Vector3.forward, 12f, 20f, Color.cyan, (b, hit) => Object.Destroy(b.gameObject));
+                        Next();
+                    }
+                    else if (Elapsed > 8) { Check("B2: el zombi pegado termina de salir", false); Next(); Next(); }
+                    break;
+
+                case 19:
+                    if (Elapsed > 0.5)
+                    {
+                        Check("B2: con el zombi pegado a la mano el disparo le da",
+                            s_Zombie != null && (s_Zombie.Health < s_HealthBefore || !s_Zombie.IsAlive));
+                        Next();
+                    }
+                    break;
+
+                case 20:
                     if (Elapsed > 3) Finish();
                     break;
             }

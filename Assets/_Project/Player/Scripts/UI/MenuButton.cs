@@ -4,7 +4,8 @@ using UnityEngine;
 namespace SGI.Player
 {
     /// <summary>
-    /// Botón 3D del menú. Se pulsa tocándolo con la punta del índice (o con el ratón en el editor).
+    /// Botón 3D del menú. Se pulsa con un pellizco (pulgar + índice) cerca de él o apuntándolo con el rayo de la
+    /// mano, tocándolo con la punta del índice en los paneles, o con el ratón en el editor.
     /// El eje -Z del botón mira al usuario.
     /// </summary>
     public class MenuButton : MonoBehaviour
@@ -20,6 +21,11 @@ namespace SGI.Player
         public Color hoverColor = new Color(0.25f, 0.38f, 0.52f, 1f);
         public Color selectedColor = new Color(0.1f, 0.55f, 0.75f, 1f);
         public Color pressColor = new Color(0.9f, 0.95f, 1f, 1f);
+        /// <summary>Color al tenerlo elegido para el pellizco: más vivo que el hover, para saber qué se va a pulsar.</summary>
+        public Color pinchColor = new Color(0.35f, 0.75f, 1f, 1f);
+
+        const float Debounce = 0.35f; // un toque y un pellizco casi a la vez cuentan como una sola pulsación
+        float m_LastPress = -10f;
 
         TextMesh m_Label;
         Renderer m_Bg;
@@ -28,6 +34,10 @@ namespace SGI.Player
         bool m_Touching, m_Armed;
 
         public bool Hover { get; set; }
+        /// <summary>Lo apunta el rayo de la mano (PinchPointer).</summary>
+        public bool RayHover { get; set; }
+        /// <summary>Es el botón que pulsará el pellizco de la mano derecha (menú de la muñeca).</summary>
+        public bool PinchHover { get; set; }
 
         public static MenuButton Create(Transform parent, string name, Vector3 localPos, Vector2 size,
                                         Material material, Font font, int fontSize, float charSize)
@@ -103,6 +113,8 @@ namespace SGI.Player
 
         public void Press()
         {
+            if (Time.unscaledTime - m_LastPress < Debounce) return;
+            m_LastPress = Time.unscaledTime;
             m_PressFlash = 1f;
             ProceduralSfx.Play(ProceduralSfx.Click, transform.position, 0.4f);
             onPress?.Invoke();
@@ -112,7 +124,13 @@ namespace SGI.Player
         {
             if (m_Label != null && getLabel != null) m_Label.text = getLabel();
             m_PressFlash = Mathf.MoveTowards(m_PressFlash, 0f, Time.unscaledDeltaTime * 5f);
-            Color baseC = isSelected != null && isSelected() ? selectedColor : (Hover ? hoverColor : normalColor);
+            bool aimed = RayHover || PinchHover;
+            Color baseC = isSelected != null && isSelected() ? selectedColor : (aimed ? pinchColor : Hover ? hoverColor : normalColor);
+            if (aimed && isSelected != null && isSelected()) baseC = Color.Lerp(selectedColor, Color.white, 0.25f);
+            // El botón apuntado crece un poco: se ve claro cuál se va a pulsar
+            float target = aimed ? 1.1f : 1f;
+            float sc = Mathf.MoveTowards(transform.localScale.x, target, Time.unscaledDeltaTime * 2f);
+            transform.localScale = new Vector3(sc, sc, 1f);
             if (m_Bg != null)
             {
                 m_Mpb.SetColor(BaseColor, Color.Lerp(baseC, pressColor, m_PressFlash));

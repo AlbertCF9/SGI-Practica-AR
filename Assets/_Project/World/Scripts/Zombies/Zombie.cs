@@ -58,6 +58,9 @@ namespace SGI.World
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly int ClipPlane = Shader.PropertyToID("_ClipPlane");
         static readonly int RimColor = Shader.PropertyToID("_RimColor");
+        static readonly int ClothColor = Shader.PropertyToID("_ClothColor");
+        static readonly int PantsColor = Shader.PropertyToID("_PantsColor");
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly Vector4 NoClip = new Vector4(0f, 0f, 0f, 1f);
 
         public bool IsAlive => m_State != State.Dying && m_State != State.Dead;
@@ -80,6 +83,15 @@ namespace SGI.World
         float m_Health, m_StateTime, m_Flash, m_AttackTimer;
         Vector3 m_DeathDir;
         ZombieAnimator m_Anim;
+        ZombieLook m_Look;
+        Color m_Cloth = new Color(0.28f, 0.22f, 0.2f), m_Pants = new Color(0.17f, 0.18f, 0.22f);
+
+        // Pantalones: vaqueros, marrones, grises y verdes apagados
+        static readonly Color[] PantsPalette =
+        {
+            new Color(0.16f, 0.2f, 0.32f), new Color(0.12f, 0.14f, 0.2f), new Color(0.26f, 0.21f, 0.15f),
+            new Color(0.2f, 0.2f, 0.2f), new Color(0.2f, 0.22f, 0.15f), new Color(0.3f, 0.28f, 0.24f),
+        };
         readonly NavPathFollower m_Path = new NavPathFollower();
         Vector4 m_Clip = new Vector4(0f, 0f, 0f, 1f);
         Vector3 m_EmergeDir;
@@ -103,7 +115,7 @@ namespace SGI.World
         CrossKind m_CrossKind;
         Vector3 m_CrossFrom, m_CrossTo;
         float m_CrossTop, m_CrossT, m_CrossDur;
-        float m_BehaviourTimer, m_CrossCooldown, m_HideCooldown, m_LeapTimer;
+        float m_BehaviourTimer, m_CrossCooldown, m_HideCooldown, m_LeapTimer, m_StuckTime;
         Vector3 m_HideSpot;
         float m_HideWait;
         bool m_HideArrived;
@@ -124,6 +136,15 @@ namespace SGI.World
         public int Crossings => m_Crossings;
         public int Hides => m_Hides;
         public float MaxHealth => m_MaxHealth;
+
+        // A13 · jefe final
+        public const float BossScale = 1.45f;
+        static readonly Color BossRim = new Color(1f, 0.12f, 0.08f);
+        /// <summary>Este zombi es el jefe (más grande, lento y resistente, con barra de vida).</summary>
+        public bool IsBoss { get; private set; }
+        /// <summary>Se avisa cuando el jugador mata a un jefe (posición del pecho).</summary>
+        public static event Action<Vector3> BossDefeated;
+        float m_DamageMul = 1f;
         MaterialPropertyBlock m_Mpb;
         Color[] m_BaseColors;
         Color[] m_Variant;           // color de este zombi (variación por aparición)
@@ -169,12 +190,13 @@ namespace SGI.World
                 Vector3 n = dist > 0.001f ? d / dist : (m_SepId > o.m_SepId ? transform.right : -transform.right);
                 push += n * (1f - dist / r);
             }
-            if (push.sqrMagnitude > 0f) transform.position += Vector3.ClampMagnitude(push, 1f) * (0.9f * dt);
+            if (push.sqrMagnitude > 0f) MoveSafely(Vector3.ClampMagnitude(push, 1f) * (0.9f * dt));
         }
 
         void Awake()
         {
             m_Anim = GetComponent<ZombieAnimator>();
+            m_Look = GetComponent<ZombieLook>();
             m_Mpb = new MaterialPropertyBlock();
             m_BaseColors = new Color[tintRenderers != null ? tintRenderers.Length : 0];
             for (int i = 0; i < m_BaseColors.Length; i++)
@@ -210,6 +232,10 @@ namespace SGI.World
                     : new Color(b.r * skinShade, b.g * skinShade * skinGreen, b.b * skinShade, b.a);
                 m_Variant[i].a = b.a;
             }
+            // Ropa más clara que la piel en brillo para que se distingan bien sobre el passthrough
+            m_Cloth = cloth * UnityEngine.Random.Range(1.4f, 1.8f);
+            m_Pants = PantsPalette[UnityEngine.Random.Range(0, PantsPalette.Length)] * UnityEngine.Random.Range(1.2f, 1.5f);
+            if (m_Look != null) m_Look.Randomize();
             m_SpeedVariation = UnityEngine.Random.Range(0.9f, 1.12f);
             m_TintDirty = true;
         }
@@ -257,6 +283,7 @@ namespace SGI.World
             if (type == ZombieTypes.None || type == ZombieTypes.All) type = ZombieTypes.Walker;
             m_Type = type;
             m_Traits = ZombieTraits.For(type);
+            if (m_Look != null) m_Look.ApplyType(type);
             m_MaxHealth = maxHealth * m_Traits.health * m_HealthMul;
             m_Health = m_MaxHealth;
             ConfigureCapsule();
@@ -300,9 +327,9 @@ namespace SGI.World
             m_HealthMul = 1f;
             m_SpeedMul = 1f;
             KilledSilently = false;
-            m_Approaching = false; m_CrossCooldown = 0f; m_LastCrossed = null;
+            m_Approaching = false; m_StuckTime = 0f; m_CrossCooldown = 0f; m_LastCrossed = null;
             m_HideCooldown = Time.time + UnityEngine.Random.Range(1f, 3f);
-            m_LeapTimer = UnityEngine.Random.Range(1.5f, 3.5f);
+            m_LeapTimer = UnityEngine.Random.Range(2.5f, 4.5f);
             m_BehaviourTimer = UnityEngine.Random.Range(0f, 0.2f);
             m_Crossings = 0; m_Hides = 0;
             SetType(ZombieTraits.Pick(GameSettings.Instance.allowedTypes));
@@ -311,6 +338,35 @@ namespace SGI.World
             m_Clip = NoClip;
             m_Path.Reset();
             Randomize();
+
+            // Un zombi reutilizado que fue jefe vuelve a ser normal
+            IsBoss = false;
+            m_DamageMul = 1f;
+            transform.localScale = Vector3.one;
+            if (m_BossBar != null) m_BossBar.enabled = false;
+        }
+
+        BossHealthBar m_BossBar;
+
+        /// <summary>
+        /// A13 · Convierte este zombi en el jefe: más grande y lento, con mucha más vida y más daño, brillo rojo y
+        /// barra de vida. Rodea los muebles (no trepa ni se esconde). Llamar después de ApplyDifficulty.
+        /// </summary>
+        public void MakeBoss(float healthMultiplier = 10f, float damageMultiplier = 2.5f)
+        {
+            if (!IsAlive) return;
+            SetType(ZombieTypes.Walker);
+            IsBoss = true;
+            transform.localScale = Vector3.one * BossScale;
+            Height *= BossScale;
+            m_SpeedMul *= 0.75f;
+            m_MaxHealth *= Mathf.Max(1f, healthMultiplier);
+            m_Health = m_MaxHealth;
+            m_DamageMul = Mathf.Max(1f, damageMultiplier);
+            m_Cloth = new Color(0.5f, 0.06f, 0.05f);
+            m_TintDirty = true;
+            if (m_BossBar == null) m_BossBar = gameObject.AddComponent<BossHealthBar>();
+            m_BossBar.enabled = true;
         }
 
         // ------------------------------------------------------------------ IDamageable
@@ -322,11 +378,11 @@ namespace SGI.World
             m_Health -= info.amount;
             m_Flash = 1f;
             m_TintDirty = true;
-            if (m_Health > 0f && m_State != State.Emerging && m_State != State.Rising && m_State != State.Crossing)
+            if (m_Health > 0f && !IsBoss && m_State != State.Emerging && m_State != State.Rising && m_State != State.Crossing)
             {
                 // Reacción al golpe: retrocede un poco y echa el cuerpo atrás
                 Vector3 push = info.direction; push.y = 0f;
-                if (push.sqrMagnitude > 0.001f) transform.position += push.normalized * Mathf.Min(0.08f, info.amount * 0.003f);
+                if (push.sqrMagnitude > 0.001f) MoveSafely(push.normalized * Mathf.Min(0.08f, info.amount * 0.003f));
                 m_Anim.TriggerHit();
             }
             if (m_Health <= 0f)
@@ -354,6 +410,7 @@ namespace SGI.World
             foreach (var c in m_Colliders) c.enabled = false;
             if (silent) return;
             GameEvents.RaiseZombieKilled(ChestPoint, m_DeathDir);
+            if (IsBoss) BossDefeated?.Invoke(ChestPoint);
         }
 
         /// <summary>True si murió con Kill() (sin jugador): la animación lo desintegra sin sangre.</summary>
@@ -457,22 +514,64 @@ namespace SGI.World
             transform.rotation = instant ? rot : Quaternion.Slerp(transform.rotation, rot, Time.deltaTime * 6f);
         }
 
+        void MoveSafely(Vector3 delta)
+        {
+            if (RoomNavMesh.TryMove(transform.position, delta, out var next)) transform.position = next;
+        }
+
+        static readonly float[] s_SlideAngles = { 0f, 35f, -35f, 70f, -70f };
+
+        /// <summary>Avanza en dir; si una esquina o el borde de la zona caminable lo bloquea, prueba a
+        /// rodearlo girando un poco a cada lado. Devuelve false si no ha podido moverse.</summary>
+        bool MoveAround(Vector3 dir, float step)
+        {
+            foreach (float a in s_SlideAngles)
+            {
+                Vector3 d = Quaternion.AngleAxis(a, Vector3.up) * dir;
+                if (RoomNavMesh.TryMove(transform.position, d * step, out var next))
+                {
+                    transform.position = next;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Lleva atascado un rato: se recoloca en el punto caminable más cercano y recalcula la ruta.</summary>
+        void Unstick()
+        {
+            m_StuckTime = 0f;
+            m_Path.Reset();
+            if (RoomNavMesh.IsReady && RoomNavMesh.TrySample(transform.position, 1.0f, out var p))
+            {
+                // Solo lo justo para volver a la zona caminable; si ya está en ella, basta con la ruta nueva
+                transform.position = new Vector3(p.x, transform.position.y, p.z);
+            }
+        }
+
         void UpdateWalking(float dt)
         {
             float dist = DistanceToTarget(out Vector3 straight);
 
             if (dist > stopDistance)
             {
-                if (UpdateFurnitureBehaviour(dt, dist, straight)) return;
+                if (Application.isEditor && UpdateFurnitureBehaviour(dt, dist, straight)) return;
 
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
-                if (dir.sqrMagnitude < 0.0001f) DistanceToTarget(out dir);
+                // Sin ruta completa (jugador junto a un mueble o una pared): va directo hacia él
+                if (dir.sqrMagnitude < 0.0001f) dir = straight;
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), dt * 6f);
                 // Arranca poco a poco (tras levantarse o atacar) y avanza a tirones, al ritmo de sus pasos
                 float ramp = Mathf.Clamp01(m_StateTime / 0.35f);
                 float gait = IsCrawler ? 1f : m_Anim.Gait;
-                transform.position += dir * Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance);
+                float step = Mathf.Min(CurrentSpeed * gait * ramp * dt, dist - stopDistance);
+                if (step > 0f)
+                {
+                    if (MoveAround(dir, step)) m_StuckTime = 0f;
+                    else m_StuckTime += dt;
+                }
+                if (m_StuckTime > 1.5f) Unstick();
             }
             else
             {
@@ -502,7 +601,7 @@ namespace SGI.World
                 {
                     Vector3 head = TargetPosition();
                     Vector3 dir = (head - (transform.position + Vector3.up * Height * 0.6f)).normalized;
-                    target.TakeDamage(new DamageInfo(attackDamage, head, dir, DamageSource.Zombie));
+                    target.TakeDamage(new DamageInfo(attackDamage * m_DamageMul, head, dir, DamageSource.Zombie));
                 }
             }
         }
@@ -533,7 +632,7 @@ namespace SGI.World
                 m_LeapTimer -= dt;
                 if (m_LeapTimer <= 0f)
                 {
-                    m_LeapTimer = UnityEngine.Random.Range(2.2f, 3.6f);
+                    m_LeapTimer = UnityEngine.Random.Range(3.5f, 5.5f);
                     if (TryBeginLeap(straight)) return true;
                 }
             }
@@ -571,7 +670,7 @@ namespace SGI.World
             }
 
             // 2) esconderse detrás de un mueble si el jugador lo está mirando
-            if (HidingEnabled && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
+            if (HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
                 && UnityEngine.Random.value < HideChance)
             {
                 m_HideCooldown = Time.time + 1.2f;   // no se evalúa a cada fotograma
@@ -634,11 +733,11 @@ namespace SGI.World
         bool TryBeginLeap(Vector3 straight)
         {
             Vector3 from = transform.position;
-            Vector3 to = from + straight * 1.7f;
+            Vector3 to = from + straight * 1.2f;
             if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(to, 0.4f, out to)) return false;
-            if (FurnitureCrossing.TryFind(from, straight, 1.9f, out _)) return false;   // hay un mueble en medio
+            if (FurnitureCrossing.TryFind(from, straight, 1.4f, out _)) return false;   // hay un mueble en medio
             m_CrossKind = CrossKind.Leap;
-            StartCrossing(from, new Vector3(to.x, from.y, to.z), 0.45f, 0.75f);
+            StartCrossing(from, new Vector3(to.x, from.y, to.z), 0.35f, 1.0f);
             return true;
         }
 
@@ -658,7 +757,7 @@ namespace SGI.World
                     from = hit.entry - dir * 0.35f;
                     to = hit.exit + dir * 0.35f;
                     peak = hit.top + 0.3f;
-                    dur = 0.7f + hit.Length * 0.18f;
+                    dur = 1.0f + hit.Length * 0.3f;
                     break;
                 case CrossKind.Under:
                     from = hit.entry - dir * 0.1f;
@@ -734,8 +833,11 @@ namespace SGI.World
             {
                 if (tintRenderers[i] == null) continue;
                 m_Mpb.SetColor(BaseColor, Color.Lerp(m_Variant[i], Color.white, flash));
+                m_Mpb.SetColor(ClothColor, m_Cloth);
+                m_Mpb.SetColor(PantsColor, m_Pants);
+                m_Mpb.SetFloat(FlashId, flash);
                 m_Mpb.SetVector(ClipPlane, m_Clip);
-                m_Mpb.SetColor(RimColor, m_Traits.rim);
+                m_Mpb.SetColor(RimColor, IsBoss ? BossRim : m_Traits.rim);
                 tintRenderers[i].SetPropertyBlock(m_Mpb);
             }
             // Ojos y demás piezas: solo el recorte (conservan su color)
@@ -743,7 +845,7 @@ namespace SGI.World
             {
                 m_Mpb.Clear();
                 m_Mpb.SetVector(ClipPlane, m_Clip);
-                m_Mpb.SetColor(RimColor, m_Traits.rim);
+                m_Mpb.SetColor(RimColor, IsBoss ? BossRim : m_Traits.rim);
                 foreach (var r in m_OtherRenderers) if (r != null) r.SetPropertyBlock(m_Mpb);
             }
         }

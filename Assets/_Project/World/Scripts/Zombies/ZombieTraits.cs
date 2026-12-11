@@ -27,7 +27,7 @@ namespace SGI.World
 
         static readonly ZombieTraits s_Walker  = new ZombieTraits("Caminante", 1.00f, 1.00f, new Color(0.45f, 0.60f, 0.35f), 4f);
         static readonly ZombieTraits s_Climber = new ZombieTraits("Trepador",  0.90f, 1.20f, new Color(0.95f, 0.55f, 0.12f), 2f);
-        static readonly ZombieTraits s_Jumper  = new ZombieTraits("Saltador",  1.20f, 0.70f, new Color(0.95f, 0.20f, 0.20f), 2f);
+        static readonly ZombieTraits s_Jumper  = new ZombieTraits("Saltador",  1.05f, 0.70f, new Color(0.95f, 0.20f, 0.20f), 2f);
         static readonly ZombieTraits s_Crawler = new ZombieTraits("Reptante",  0.75f, 0.80f, new Color(0.60f, 0.40f, 0.95f), 2f);
 
         public static ZombieTraits For(ZombieTypes t)

@@ -173,6 +173,25 @@ namespace SGI.Player
             Spawn(DecalType.Scorch, impact.point, impact.normal, impact.size * 2f, life);
         }
 
+        static readonly Vector2[] s_Corners = { new Vector2(-1, -1), new Vector2(1, -1), new Vector2(1, 1), new Vector2(-1, 1) };
+
+        /// <summary>¿Hay superficie bajo las 4 esquinas de la mancha (al 80 %, la textura no llega al borde)?</summary>
+        static bool Fits(Vector3 point, Vector3 normal, Quaternion rot, float size)
+        {
+            int mask = Layers.PowerHitMask;
+            int z = LayerMask.NameToLayer(Layers.Zombie);
+            if (z >= 0) mask &= ~(1 << z);
+            float h = size * 0.5f * 0.8f;
+            foreach (var c in s_Corners)
+            {
+                Vector3 corner = point + rot * new Vector3(c.x * h, c.y * h, 0f);
+                if (!Physics.Raycast(corner + normal * 0.05f, -normal, out var hit, 0.1f, mask, QueryTriggerInteraction.Ignore))
+                    return false;
+                if (Vector3.Dot(hit.normal, normal) < 0.8f) return false;   // la esquina cae en otra cara
+            }
+            return true;
+        }
+
         /// <summary>
         /// Crea una mancha. size = diámetro en metros (en el goteo, la longitud). lifetime en segundos
         /// (&lt;= 0: hasta que se limpie la sala o se supere el límite).
@@ -182,6 +201,21 @@ namespace SGI.Player
             if (!enabled || size <= 0f) return;
             if (normal.sqrMagnitude < 0.0001f) normal = Vector3.up;
             normal.Normalize();
+
+            // Que no sobresalga del borde de un mueble o de una pared: si alguna esquina queda en el aire se
+            // achica la mancha, y si ni así cabe no se pinta. El goteo se queda como está (cuelga del borde).
+            float spin = Random.Range(0f, 360f);
+            Vector3 up0 = Mathf.Abs(Vector3.Dot(normal, Vector3.up)) > 0.95f ? Vector3.forward : Vector3.up;
+            Quaternion rot0 = Quaternion.LookRotation(normal, up0) * Quaternion.AngleAxis(spin, Vector3.forward);
+            if (type != DecalType.Drip)
+            {
+                int tries = 0;
+                while (!Fits(point, normal, rot0, size))
+                {
+                    if (++tries > 3) return;
+                    size *= 0.65f;
+                }
+            }
 
             // Límite global: se quita la más antigua
             int max = Mathf.Clamp(GameSettings.Instance.maxDecals, 10, Capacity);
@@ -216,7 +250,7 @@ namespace SGI.Player
             }
             else
             {
-                d.rotation = rot * Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.forward);
+                d.rotation = rot0;
                 d.baseSize = new Vector2(size, size);
                 int n = DecalTextures.Cells, cell = Random.Range(0, n * n);
                 float s = 1f / n;

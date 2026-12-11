@@ -95,7 +95,8 @@ namespace SGI.EditorTools
                     if (RoomNavMesh.IsReady && T > 1.0)
                     {
                         Check("B10: el panel de inicio aparece al arrancar", flow.StartPanel.Visible && flow.Current == GameFlow.Phase.Start);
-                        Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala detectada"));
+                        Check("B10: con el panel de inicio los poderes están desactivados (solo pellizco)", !GameFlow.PowersEnabled);
+                        Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala Meta"));
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
                         Check($"B11: volumen general aplicado ({AudioListener.volume:0.00})",
                               Mathf.Approximately(AudioListener.volume, GameSettings.Instance.sfxVolume));
@@ -111,6 +112,7 @@ namespace SGI.EditorTools
                     {
                         Check("B10: el botón Oleadas empieza la partida", dir.Running && dir.Mode == GameMode.Waves && flow.Current == GameFlow.Phase.Playing);
                         Check("B10: el panel de inicio se oculta", !flow.StartPanel.Visible);
+                        Check("B10: en partida los poderes vuelven a funcionar", GameFlow.PowersEnabled);
                         Check($"B9: el HUD muestra la oleada ({hud.TopText})", hud.Visible && hud.TopText.StartsWith("OLEADA 1"));
                         Check("B10: en oleadas no se reaparece solo", !PlayerHealth.Instance.AutoRespawn);
                         Next();
@@ -135,6 +137,8 @@ namespace SGI.EditorTools
                         // Dos zombis en el mismo punto: deben separarse en vez de quedar superpuestos
                         Vector3 p = cam.transform.position + Flat(cam.transform.forward) * 2.6f;
                         p.y = 0f;
+                        // Sobre suelo caminable: a 2,6 m puede caer fuera de la sala o dentro de un mueble
+                        if (RoomNavMesh.TrySample(p, 3f, out Vector3 navP)) p = navP;
                         s_PairA = ZombieSpawner.Spawn(p, ZombieTypes.Walker);
                         s_PairB = ZombieSpawner.Spawn(p, ZombieTypes.Walker);
                         s_Step = 30; s_Start = EditorApplication.timeSinceStartup;

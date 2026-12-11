@@ -10,7 +10,10 @@ namespace SGI.Player
     /// - Modo oleadas: cada oleada dura waveDuration segundos y le sigue un descanso de waveBreak.
     ///   La dificultad (startDifficulty + oleada - 1) aumenta el ritmo, los portales activos, el máximo de
     ///   zombis, su velocidad y su vida. Al empezar cada oleada lanza GameEvents.WaveStarted y la anuncia.
-    ///   (El jefe cada 5 oleadas llegará con A13.)
+    ///   Las primeras oleadas son suaves: menos zombis a la vez, un ritmo más lento, un solo portal en la
+    ///   primera, zombis algo más lentos y, al empezar cada oleada, el ritmo sube poco a poco (rampWarmup).
+    ///   A13 · Cada bossEvery oleadas el primer zombi que aparece es el jefe (Zombie.MakeBoss). La oleada no
+    ///   termina mientras el jefe siga vivo, y matarlo da bossBonus puntos.
     /// La partida se empieza y se para desde el menú (Modo › Partida). Mientras el jugador está caído
     /// no aparecen zombis nuevos.
     /// </summary>
@@ -27,6 +30,30 @@ namespace SGI.Player
         [SerializeField] int levelsPerPortal = 2;
         [SerializeField] float announceSeconds = 2.5f;
 
+        [Header("Comienzo suave (por nivel de dificultad 1, 2, 3...)")]
+        [Tooltip("Parte del ritmo de aparición en los primeros niveles; desde el último valor ya es el ritmo completo.")]
+        [SerializeField] float[] earlyRate = { 0.45f, 0.65f, 0.85f };
+        [Tooltip("Zombis a la vez como máximo en los primeros niveles (después, maxZombies).")]
+        [SerializeField] int[] earlyMax = { 3, 5, 7 };
+        [Tooltip("Velocidad de los zombis en los primeros niveles.")]
+        [SerializeField] float[] earlySpeed = { 0.85f, 0.92f };
+        [Tooltip("Segundos en los que el ritmo sube del 25 % al 100 % al empezar cada oleada.")]
+        [SerializeField] float rampWarmup = 10f;
+
+        [Header("Jefe final (A13)")]
+        [Tooltip("Cada cuántas oleadas llega el jefe (0 = nunca).")]
+        [SerializeField] int bossEvery = 3;
+        [SerializeField] float bossHealth = 10f;
+        [SerializeField] float bossDamage = 2.5f;
+        [SerializeField] int bossBonus = 1000;
+
+        /// <summary>El jefe de esta oleada (null si no hay o ya ha muerto).</summary>
+        public Zombie Boss => m_Boss != null && m_Boss.IsBoss && m_Boss.IsAlive ? m_Boss : null;
+        /// <summary>En esta oleada sale el jefe.</summary>
+        public bool IsBossWave => Mode == GameMode.Waves && bossEvery > 0 && Wave > 0 && Wave % bossEvery == 0;
+        Zombie m_Boss;
+        bool m_BossPending, m_BossHoldShown;
+
         public bool Running { get; private set; }
         public GameMode Mode { get; private set; }
         public int Wave { get; private set; }
@@ -36,7 +63,10 @@ namespace SGI.Player
         public int Difficulty => Mode == GameMode.Waves ? GameSettings.Instance.startDifficulty + Mathf.Max(0, Wave - 1) : 1;
         public int SpawnedThisWave { get; private set; }
 
-        float m_Accum;
+        float m_Accum, m_WaveTime;
+
+        static float Early(float[] values, int level, float full) =>
+            values != null && level >= 1 && level <= values.Length ? values[level - 1] : full;
 
         /// <summary>Empieza una partida (modo).</summary>
         public event System.Action<GameMode> GameStarted;
@@ -52,13 +82,31 @@ namespace SGI.Player
             if (Instance == this) Instance = null;
         }
 
-        void OnEnable() => GameEvents.ZombieSpawned += OnZombieSpawned;
-        void OnDisable() => GameEvents.ZombieSpawned -= OnZombieSpawned;
+        void OnEnable()
+        {
+            GameEvents.ZombieSpawned += OnZombieSpawned;
+            Zombie.BossDefeated += OnBossDefeated;
+        }
+
+        void OnDisable()
+        {
+            GameEvents.ZombieSpawned -= OnZombieSpawned;
+            Zombie.BossDefeated -= OnBossDefeated;
+        }
+
+        void OnBossDefeated(Vector3 chest)
+        {
+            if (!Running) return;
+            m_Boss = null;
+            if (ScoreKeeper.Instance != null) ScoreKeeper.Instance.AddBonus(chest, bossBonus);
+            Announce("¡JEFE DERROTADO!", $"+{bossBonus} puntos");
+        }
 
         // ---------------------------------------------------------------- control
 
         public void StartGame()
         {
+            if (!Application.isEditor && !RoomNavMesh.CanPlay) return;
             Running = true;
             Mode = GameSettings.Instance.mode;
             Wave = 0;
@@ -76,7 +124,10 @@ namespace SGI.Player
         {
             Running = false;
             InBreak = false;
+            m_BossPending = false;
+            m_Boss = null;
             if (PortalManager.Instance != null) PortalManager.Instance.SetActiveOverride(-1);
+            PortalManager.CancelPending(); // un portal que ya avisaba no debe soltar su zombi tras parar
             ZombieSpawner.KillAll();
             GameStopped?.Invoke();
         }
@@ -93,10 +144,14 @@ namespace SGI.Player
             InBreak = false;
             SpawnedThisWave = 0;
             TimeLeft = Mathf.Max(5f, GameSettings.Instance.waveDuration);
-            m_Accum = 0.5f; // el primer zombi llega pronto
+            m_Accum = 0.8f; // el primer zombi llega pronto, el resto poco a poco
+            m_WaveTime = 0f;
             ApplyDifficulty(Difficulty);
+            m_BossPending = IsBossWave;
+            m_BossHoldShown = false;
+            m_Boss = null;
             GameEvents.RaiseWaveStarted(wave);
-            Announce($"OLEADA {wave}", $"Dificultad {Difficulty}");
+            Announce($"OLEADA {wave}", m_BossPending ? "¡Llega el JEFE!" : $"Dificultad {Difficulty}");
         }
 
         void ApplyDifficulty(int level)
@@ -104,7 +159,9 @@ namespace SGI.Player
             if (PortalManager.Instance == null) return;
             var s = GameSettings.Instance;
             int extra = levelsPerPortal > 0 ? (level - 1) / levelsPerPortal : 0;
-            PortalManager.Instance.SetActiveOverride(Mode == GameMode.Waves ? Mathf.Min(6, s.activePortals + extra) : -1);
+            // La primera oleada sale por un solo portal: se aprende a disparar sin que lleguen por todos lados
+            int portals = level <= 1 ? 1 : Mathf.Min(6, s.activePortals + extra);
+            PortalManager.Instance.SetActiveOverride(Mode == GameMode.Waves ? portals : -1);
         }
 
         /// <summary>Velocidad y vida de cada zombi según la dificultad de la oleada.</summary>
@@ -113,7 +170,13 @@ namespace SGI.Player
             if (!Running || Mode != GameMode.Waves) return;
             var z = go.GetComponent<Zombie>();
             int d = Difficulty - 1;
-            if (z != null) z.ApplyDifficulty(1f + speedStep * d, 1f + healthStep * d);
+            if (z != null) z.ApplyDifficulty(Early(earlySpeed, Difficulty, 1f) * (1f + speedStep * d), 1f + healthStep * d);
+            if (z != null && m_BossPending)
+            {
+                m_BossPending = false;
+                z.MakeBoss(bossHealth, bossDamage);
+                m_Boss = z;
+            }
         }
 
         // ---------------------------------------------------------------- bucle
@@ -139,7 +202,13 @@ namespace SGI.Player
                     if (TimeLeft <= 0f) BeginWave(Wave + 1);
                     return;
                 }
-                if (TimeLeft <= 0f)
+                // La oleada del jefe no termina hasta matarlo (siguen llegando zombis mientras tanto)
+                if (TimeLeft <= 0f && (Boss != null || m_BossPending))
+                {
+                    if (!m_BossHoldShown) { m_BossHoldShown = true; Announce("¡ACABA CON EL JEFE!", "La oleada sigue hasta que caiga"); }
+                    TimeLeft = -dt; // se queda en 0 en el HUD
+                }
+                else if (TimeLeft <= 0f)
                 {
                     InBreak = true;
                     TimeLeft = Mathf.Max(1f, s.waveBreak);
@@ -151,8 +220,19 @@ namespace SGI.Player
             if (playerDown) return;
 
             int d = Difficulty - 1;
-            float rate = s.zombiesPerSecond * (Mode == GameMode.Waves ? 1f + rateStep * d : 1f);
-            int max = s.maxZombies + (Mode == GameMode.Waves ? maxZombiesStep * d : 0);
+            float rate = s.zombiesPerSecond;
+            int max = s.maxZombies;
+            if (Mode == GameMode.Waves)
+            {
+                m_WaveTime += dt;
+                rate *= (1f + rateStep * d) * Early(earlyRate, Difficulty, 1f);
+                // Al empezar la oleada el ritmo sube poco a poco (no llegan todos de golpe)
+                // (en oleadas cortas la subida dura como mucho una quinta parte de la oleada)
+                float warm = Mathf.Min(rampWarmup, s.waveDuration * 0.2f);
+                if (warm > 0f) rate *= Mathf.Lerp(0.25f, 1f, Mathf.Clamp01(m_WaveTime / warm));
+                max += maxZombiesStep * d;
+                if (earlyMax != null && Difficulty >= 1 && Difficulty <= earlyMax.Length) max = Mathf.Min(max, earlyMax[Difficulty - 1]);
+            }
 
             m_Accum += rate * dt;
             while (m_Accum >= 1f)

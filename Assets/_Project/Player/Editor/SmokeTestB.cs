@@ -119,6 +119,8 @@ namespace SGI.EditorTools
                     Object.FindFirstObjectByType<ChargedBeam>().Fired += (_, __, ___) => s_Beams++;
                     settings.goreLevel = 3;
                     settings.quickShotAutoFire = false;
+                    // Sin el panel de inicio delante: la mano apuntaría a sus botones y la pistola no dispara
+                    if (GameFlow.Instance != null && GameFlow.Instance.StartPanel != null) GameFlow.Instance.StartPanel.Hide();
                     Next();
                     break;
 
@@ -301,6 +303,7 @@ namespace SGI.EditorTools
                     }
                     settings.goreLevel = 2;
                     settings.quickShotAutoFire = false;
+                    if (GameFlow.Instance != null && GameFlow.Instance.StartPanel != null) GameFlow.Instance.StartPanel.Hide(); // sin panel delante
                     settings.aimAssist = true;
                     GameEvents.ZombieKilled -= OnZombieKilled;
                     GameEvents.ZombieKilled += OnZombieKilled;

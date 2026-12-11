@@ -160,13 +160,14 @@ namespace SGI.Player
             float dt = Time.deltaTime;
             var s = GameSettings.Instance;
 
-            if (m_State != State.Exploding && s.ultimateChargeMode != UltimateChargeMode.Kills)
+            bool powers = GameFlow.PowersEnabled;
+            if (powers && m_State != State.Exploding && s.ultimateChargeMode != UltimateChargeMode.Kills)
                 AddCharge(dt / Mathf.Max(1f, s.ultimateChargeSeconds));
 
             switch (m_State)
             {
                 case State.Idle:
-                    if (IsReady)
+                    if (powers && IsReady)
                     {
                         if (IsGatherPose(HandSide.Right)) BeginGather(HandSide.Right);
                         else if (IsGatherPose(HandSide.Left)) BeginGather(HandSide.Left);
@@ -176,7 +177,7 @@ namespace SGI.Player
                 case State.Gathering:
                 {
                     var hs = detector.GetState(m_Hand);
-                    bool pose = IsGatherPose(m_Hand);
+                    bool pose = powers && IsGatherPose(m_Hand);
                     if (pose)
                     {
                         m_Lost = 0f;
@@ -188,12 +189,12 @@ namespace SGI.Player
                     }
 
                     // Abrir la mano = explotar (también justo después de perder el puño)
-                    if (m_Gather >= minGather && IsOpenHand(m_Hand))
+                    if (powers && m_Gather >= minGather && IsOpenHand(m_Hand))
                     {
                         Explode(cam.transform);
                         break;
                     }
-                    if (m_Lost > cancelGrace || !hs.isTracked) { CancelGather(); break; }
+                    if (!powers || m_Lost > cancelGrace || !hs.isTracked) { CancelGather(); break; }
 
                     m_Orb.gameObject.SetActive(true);
                     m_Orb.position = hs.palmPosition + Vector3.up * (0.06f + m_Gather * 0.05f);
@@ -241,8 +242,17 @@ namespace SGI.Player
             UpdateBar(cam.transform, s.energyColor);
         }
 
+        EnergyShield m_Shield;
+
+        /// <summary>Con los puños cruzados del escudo no se carga el definitivo (los dos usan el puño).</summary>
+        bool ShieldUp()
+        {
+            if (m_Shield == null) m_Shield = FindFirstObjectByType<EnergyShield>();
+            return m_Shield != null && m_Shield.IsActive;
+        }
+
         bool IsGatherPose(HandSide side) =>
-            detector.GetPose(side) == HandPose.Fist && detector.IsPalmUp(side);
+            detector.GetPose(side) == HandPose.Fist && detector.IsPalmUp(side) && !ShieldUp();
 
         bool IsOpenHand(HandSide side)
         {

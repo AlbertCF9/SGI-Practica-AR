@@ -30,6 +30,13 @@ Shader "SGI/OccludableLit"
         // A10 · Contorno de lo que está tapado por un mueble o una pared (silueta fantasma).
         _OutlineAlpha ("Contorno tapado: opacidad", Range(0, 1)) = 0.55
         [HideInInspector] _ClipPlane ("Plano de recorte", Vector) = (0, 0, 0, 1)
+        // Modelo detallado: el color de vértice dice qué parte es (alfa 1 piel, 0,66 camisa, 0,33 pantalón,
+        // 0 detalle de color fijo: dientes, sangre, pelo, zapatos) y el RGB la oscurece o la colorea.
+        // Las mallas sin color de vértice (blanco) se ven como antes: todo con _BaseColor.
+        _ClothColor ("Color de la camisa", Color) = (0.28, 0.22, 0.2, 1)
+        _PantsColor ("Color del pantalón", Color) = (0.17, 0.18, 0.22, 1)
+        _Mottle ("Manchas de la piel", Range(0, 1)) = 0.35
+        [HideInInspector] _Flash ("Destello", Range(0, 1)) = 0
     }
 
     SubShader
@@ -75,6 +82,10 @@ Shader "SGI/OccludableLit"
                 float _NearEnd;
                 float _NearMinAlpha;
                 float _OutlineAlpha;
+                float4 _ClothColor;
+                float4 _PantsColor;
+                float _Mottle;
+                float _Flash;
             CBUFFER_END
 
             // 1 = opaco, _NearMinAlpha = pegado a la cara.
@@ -96,6 +107,7 @@ Shader "SGI/OccludableLit"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -104,6 +116,8 @@ Shader "SGI/OccludableLit"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
+                float4 color : TEXCOORD2;
+                float3 positionOS : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -118,7 +132,44 @@ Shader "SGI/OccludableLit"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                o.color = input.color;
+                o.positionOS = input.positionOS.xyz;
                 return o;
+            }
+
+            // Ruido de valor 3D barato: manchas en la piel y la ropa sin texturas
+            float Hash3(float3 p)
+            {
+                p = frac(p * 0.3183099 + 0.1);
+                p *= 17.0;
+                return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+            }
+
+            float Noise3(float3 x)
+            {
+                float3 i = floor(x);
+                float3 f = frac(x);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(lerp(Hash3(i), Hash3(i + float3(1, 0, 0)), f.x),
+                                 lerp(Hash3(i + float3(0, 1, 0)), Hash3(i + float3(1, 1, 0)), f.x), f.y),
+                            lerp(lerp(Hash3(i + float3(0, 0, 1)), Hash3(i + float3(1, 0, 1)), f.x),
+                                 lerp(Hash3(i + float3(0, 1, 1)), Hash3(i + float3(1, 1, 1)), f.x), f.y), f.z);
+            }
+
+            // Color base según la parte del cuerpo (alfa del color de vértice)
+            float3 PartColor(float4 vc, float3 posOS)
+            {
+                float3 tint = vc.a > 0.83 ? _BaseColor.rgb
+                            : vc.a > 0.5 ? _ClothColor.rgb
+                            : vc.a > 0.16 ? _PantsColor.rgb
+                            : float3(1, 1, 1);
+                float3 c = tint * vc.rgb;
+                // Manchas: grandes y suaves en la piel, más finas en la ropa (suciedad); nada en los detalles
+                float big = Noise3(posOS * 14.0);
+                float fine = Noise3(posOS * 45.0);
+                float m = vc.a > 0.83 ? (big * 0.7 + fine * 0.3) : (vc.a > 0.16 ? fine : 0.5);
+                c *= lerp(1.0, 0.7 + 0.6 * m, _Mottle);
+                return lerp(c, float3(1, 1, 1), _Flash);
             }
 
             // 1 = visible, 0 = tapado por algo real.
@@ -163,7 +214,7 @@ Shader "SGI/OccludableLit"
                 Light mainLight = GetMainLight();
                 float ndl = saturate(dot(n, mainLight.direction)) * 0.75 + 0.25; // nunca negro del todo
                 float3 ambient = _ReceiveAmbient > 0.5 ? SampleSH(n) * 0.6 : 0;
-                float3 rgb = _BaseColor.rgb * (mainLight.color * ndl + ambient);
+                float3 rgb = PartColor(input.color, input.positionOS) * (mainLight.color * ndl + ambient);
                 float3 v = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 float rim = pow(1.0 - saturate(dot(n, v)), _RimPower);
                 rgb += _RimColor.rgb * rim * 0.6 + _EmissionColor.rgb;
@@ -209,6 +260,10 @@ Shader "SGI/OccludableLit"
                 float _NearEnd;
                 float _NearMinAlpha;
                 float _OutlineAlpha;
+                float4 _ClothColor;
+                float4 _PantsColor;
+                float _Mottle;
+                float _Flash;
             CBUFFER_END
 
             struct Attributes
