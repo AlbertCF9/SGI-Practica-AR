@@ -3,7 +3,7 @@
 Guía para seguir el avance. **No forma parte de la entrega**: la documentación oficial es
 `SGI-Practica-AR - Documentacion.docx/.pdf`.
 
-Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas · ⏳ pendiente.
+Estado a 11/12/2026 (todo integrado en `main`). Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas · ⏳ pendiente.
 
 ## Roles
 
@@ -18,18 +18,18 @@ Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas
 
 | # | Tarea | Pts | Semana | Estado |
 |---|---|---|---|---|
-| A1 | Cargar la escena (planos, cajas, malla) y depuración | 2 | S1 | 🧪 |
+| A1 | Cargar la escena (planos, cajas, malla) y depuración | 2 | S1 | ✅ Permiso de escena antes de los gestores; sala medida con el sensor si Meta no la comparte |
 | A2 | Oclusión híbrida con modos | 4 | S1 | 🧪 Shader `SGI/OccludableLit` para los zombis añadido en la revisión |
 | A6 | Zombi base (escala según la sala, vida, muerte, reutilización) | 3 | S1 | ✅ |
 | A3 | Puerta, ventanas, puntos de aparición, portales a mano | 3 | S2 | 🧪 Hecho por Henry (`PortalManager`) |
 | A4 | Portales (efecto, salida enmascarada, `CloseAll`) | 3 | S2 | 🧪 Hecho por Henry (`Portal`, recorte en el shader; se cierran con `UltimateTriggered`) |
 | A5 | Avisos en el portal (luz, grieta, sonido 3D, `PortalOpening`) | 1 | S2 | 🧪 Hecho por Henry |
 | A7 | Rutas por la sala (NavMesh) | 4 | S2 | 🧪 Hecho por Henry (`RoomNavMesh`, `NavPathFollower`) |
-| A8 | Interacción con los muebles (rodear, subirse, esconderse, pasar por debajo) | 5 | S3 | 🧪 Hecho en `albert` (probado en la sala falsa) |
+| A8 | Interacción con los muebles (rodear, subirse, esconderse, pasar por debajo) | 5 | S3 | 🧪 Hecho. Desde la oleada 4 saltan los muebles (también en las gafas, validado con la NavMesh); trepar, reptar y esconderse, solo en el editor |
 | A9 | Cuatro tipos de zombi | 4 | S3 | 🧪 Hecho en `albert` |
 | A10 | Cercanía y visibilidad (transparencia de cerca, contorno tapado) | 3 | S3 | 🧪 Hecho en `albert` (en el shader; falta verlo en las gafas) |
-| A13 | Jefe final | 3 | S4 | ⏳ |
-| A14 | Rendimiento (profiler en las gafas) | 2 | S4 | ⏳ |
+| A13 | Jefe final | 3 | S4 | ✅ `Zombie.MakeBoss` y `BossHealthBar`: cada 3 oleadas, x10 vida, barra de vida, +1000 puntos |
+| A14 | Rendimiento (profiler en las gafas) | 2 | S4 | 🧪 `PerformanceMonitor` (FPS, resumen en el log, ahorro adaptativo) y `PerformanceOverlay` (Depurar › Ver rendimiento) |
 
 ## Tareas de la Persona B (37 puntos)
 
@@ -41,13 +41,13 @@ Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas
 | B12 | Manchas sobre las superficies reales | 4 | S2 | 🧪 |
 | B13 | Sistema de GORE | 2 | S2 | ✅ |
 | B3 | Rayo cargado | 3 | S2 | 🧪 |
-| B7a | Menú en la muñeca (base) | 2 | S2 | 🧪 |
+| B7a | Menú en la muñeca (base) | 2 | S2 | ✅ Pellizco deliberado de la mano derecha (sin toques accidentales) |
 | B5 | Ataque definitivo | 4 | S3 | 🧪 Adelantado |
 | B4 | Escudo | 2 | S3 | 🧪 Adelantado |
 | B7b | Menú completo (Zombis, Gore, Poderes) | 2 | S3 | ✅ Adelantado |
 | B8 | Director de oleadas (modo libre y modo juego) | 3 | S3 | 🧪 `WaveDirector` (pide zombis a `PortalManager.RequestSpawn`) |
 | B9 | HUD (oleada, tiempo, vida, puntos, barra, flechas a los portales) | 3 | S4 | 🧪 Adelantado (`GameHud`, `ScoreKeeper`) |
-| B10 | Flujo de juego (inicio, sala escaneada, pausa, game over) | 2 | S4 | 🧪 Adelantado (`GameFlow`, `PokePanel`) |
+| B10 | Flujo de juego (inicio, sala escaneada, pausa, game over) | 2 | S4 | ✅ Inicio con dos opciones (Modo libre y Oleadas) elegidas con pellizco (`PinchPointer`) |
 | B11 | Sonido y efectos de los poderes | 2 | S4 | 🧪 Adelantado (sonidos sintetizados, confirmación con combo, efectos revisados con capturas, volumen general en el menú) |
 
 ## Calendario
@@ -55,11 +55,11 @@ Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas
 | Fecha | Hito | Estado |
 |---|---|---|
 | 22/11 | Mix 1: escena real y zombi básico con el disparo rápido | ✅ (en `main`, 23/11) |
-| 26/11 | **Primera prueba con las gafas** (`Prueba_Gafas_Checklist.md`) | ⏳ |
-| 29/11 | Mix 2: portales, rutas, sangre, rayo y menú | 🧪 Todo hecho en `henry`; falta pasarlo a `main` |
-| 06/12 | Mix 3: muebles, tipos de zombi, oleadas, escudo y ataque definitivo | ⏳ Hecho: oleadas, escudo y ataque definitivo. Falta A8 y A9 |
-| 10/12 | Mix final y congelación de funcionalidades | ⏳ |
-| 11–16/12 | Prueba en el aula, rendimiento, vídeo, documento y ensayo | ⏳ |
+| 26/11 | **Primera prueba con las gafas** (`Prueba_Gafas_Checklist.md`) | ✅ |
+| 29/11 | Mix 2: portales, rutas, sangre, rayo y menú | ✅ |
+| 06/12 | Mix 3: muebles, tipos de zombi, oleadas, escudo y ataque definitivo | ✅ |
+| 10/12 | Mix final y congelación de funcionalidades | ✅ `henry` fusionada en `main` el 11/12 |
+| 11–16/12 | Prueba en el aula, rendimiento, vídeo, documento y ensayo | ⏳ Documento actualizado. Falta verificar en las gafas el Meta XR SDK 210 |
 | 17/12 | Entrega en el Racó y presentación | ⏳ |
 
 ## Contratos compartidos (`Assets/_Project/Shared`)
@@ -94,3 +94,11 @@ Estado a 26/11/2026. Leyenda: ✅ hecho · 🧪 hecho, falta probar en las gafas
 | Las manchas flotan o se meten en la pared | Ajustar la separación de `DecalManager` |
 | Las rutas por la malla real fallan | Línea recta por el suelo esquivando las cajas |
 | Bajan los FPS | Menos zombis y manchas a la vez, y efectos más simples |
+
+## Pendiente
+
+- Verificar en las gafas que el Meta XR SDK 210 (actualizado desde el 209 de `henry`) funciona: passthrough, manos,
+  sala de Meta (permiso de datos espaciales) y que la build se instala con SGI › Compilar, instalar y abrir en las gafas.
+  Para instalar por USB, las gafas deben tener autorizado este PC (adb devices debe decir `device`, no `unauthorized`).
+- Ver en las gafas que desde la oleada 4 los zombis saltan los muebles sin salirse de la sala.
+- Ver en las gafas el monitor de rendimiento (Depurar › Ver rendimiento) durante una partida de oleadas.

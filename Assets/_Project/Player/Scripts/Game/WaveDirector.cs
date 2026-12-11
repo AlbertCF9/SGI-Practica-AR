@@ -43,6 +43,8 @@ namespace SGI.Player
         [Header("Jefe final (A13)")]
         [Tooltip("Cada cuántas oleadas llega el jefe (0 = nunca).")]
         [SerializeField] int bossEvery = 3;
+        [Tooltip("Oleada a partir de la cual los zombis saltan los muebles (antes solo los rodean). 0: siempre.")]
+        [SerializeField] int jumpFromWave = 4;
         [SerializeField] float bossHealth = 10f;
         [SerializeField] float bossDamage = 2.5f;
         [SerializeField] int bossBonus = 1000;
@@ -116,6 +118,7 @@ namespace SGI.Player
             else
             {
                 ApplyDifficulty(1);
+                Zombie.JumpingAllowed = true;
                 Announce("¡A JUGAR!", "Modo libre");
             }
         }
@@ -123,6 +126,7 @@ namespace SGI.Player
         public void StopGame()
         {
             Running = false;
+            Zombie.JumpingAllowed = true; // fuera de una partida de oleadas (pruebas, menú) se comportan como siempre
             InBreak = false;
             m_BossPending = false;
             m_Boss = null;
@@ -151,7 +155,12 @@ namespace SGI.Player
             m_BossHoldShown = false;
             m_Boss = null;
             GameEvents.RaiseWaveStarted(wave);
-            Announce($"OLEADA {wave}", m_BossPending ? "¡Llega el JEFE!" : $"Dificultad {Difficulty}");
+            // Al principio los zombis solo rodean los muebles; en las oleadas altas también los saltan
+            Zombie.JumpingAllowed = jumpFromWave <= 0 || wave >= jumpFromWave;
+            string sub = m_BossPending ? "¡Llega el JEFE!"
+                       : wave == jumpFromWave ? "¡Ahora saltan los muebles!"
+                       : $"Dificultad {Difficulty}";
+            Announce($"OLEADA {wave}", sub);
         }
 
         void ApplyDifficulty(int level)

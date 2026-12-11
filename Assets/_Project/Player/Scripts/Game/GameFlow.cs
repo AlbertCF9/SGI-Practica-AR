@@ -104,7 +104,7 @@ namespace SGI.Player
                       "Escudo: cruza los brazos · Menú: mírate la palma izquierda", 0.025f, 0.48f, new Color(0.8f, 0.85f, 0.9f));
             FreeButton = p.AddButton("Modo libre", -0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Sandbox));
             WavesButton = p.AddButton("Oleadas", 0.17f, -0.09f, 0.3f, 0.08f, () => Begin(GameMode.Waves));
-            p.AddText("Apunta a un botón con la mano derecha y pellizca (o tócalo con el índice)", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));
+            p.AddText("Apunta a una opción con la mano derecha (se ilumina) y pellizca para elegirla", -0.245f, 0.42f, new Color(0.6f, 0.65f, 0.7f));
             StartPanel = p;
         }
 

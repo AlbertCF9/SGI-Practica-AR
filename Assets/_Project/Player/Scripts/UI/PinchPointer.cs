@@ -47,7 +47,10 @@ namespace SGI.Player
         }
         const float HoverGrace = 0.25f; // el botón sigue apuntado un instante aunque el rayo tiemble
         const float RayRadius = 0.02f;  // rayo "gordo": más fácil acertar a botones pequeños
-        const float SnapHandAngle = 12f; // en los paneles de inicio/resultados, el botón más cercano al rayo de la mano
+        // Paneles de inicio/resultados (solo dos opciones): se elige la opción más cercana al rayo de la mano aunque
+        // no la toque, así un pellizco hacia una opción la elige aunque el rayo pase por el hueco o el borde.
+        // Sin selección por la mirada (en las gafas elegía opciones sin querer). 20° cubre las dos opciones del panel.
+        const float SnapHandAngle = 20f;
         // Pellizco deliberado: abrir los dedos y, en menos de PinchArmWindow, juntarlos y mantenerlos PinchHold
         const float PinchArmOpen = 0.06f;
         const float PinchArmWindow = 0.8f;
@@ -148,8 +151,8 @@ namespace SGI.Player
             {
                 target = hit.collider.GetComponent<MenuButton>();
                 hitPoint = hit.point;
-                // Con el dedo pegado al panel manda el toque directo: el rayo no hace falta
-                if (target != null && hit.distance < 0.05f) target = null;
+                // Con el dedo pegado al panel manda el toque directo (si los paneles lo admiten): el rayo no hace falta
+                if (target != null && hit.distance < 0.05f && PokePanel.PokeEnabled) target = null;
             }
             // Mientras se pellizca el botón queda fijado (al cerrar los dedos la mano se mueve un poco), y si el
             // rayo se sale un instante del botón, se mantiene
@@ -217,13 +220,16 @@ namespace SGI.Player
         }
 
         /// <summary>
-        /// El botón de un panel visible más cercano (en ángulo) al rayo de la mano; si la mano apunta lejos,
-        /// el más cercano a la mirada. null si ninguno está a menos del ángulo máximo.
+        /// El botón de un panel visible más cercano (en ángulo) al rayo de la mano. null si ninguno está a menos
+        /// del ángulo máximo.
         /// </summary>
-        static MenuButton SnapTarget(Vector3 origin, Vector3 dir, Transform head, out Vector3 point)
+        static MenuButton SnapTarget(Vector3 origin, Vector3 dir, Transform head, out Vector3 point) =>
+            Closest(origin, dir, SnapHandAngle, out point);
+
+        static MenuButton Closest(Vector3 origin, Vector3 dir, float maxAngle, out Vector3 point)
         {
             MenuButton best = null;
-            float bestScore = float.MaxValue;
+            float bestAngle = maxAngle;
             point = Vector3.zero;
             var panels = PokePanel.VisiblePanels;
             for (int i = 0; i < panels.Count; i++)
@@ -234,8 +240,8 @@ namespace SGI.Player
                     var b = buttons[j];
                     if (b == null || !b.isActiveAndEnabled) continue;
                     Vector3 pos = b.transform.position;
-                    float hand = Vector3.Angle(dir, pos - origin);
-                    if (hand <= SnapHandAngle && hand < bestScore) { bestScore = hand; best = b; point = pos; }
+                    float a = Vector3.Angle(dir, pos - origin);
+                    if (a <= bestAngle) { bestAngle = a; best = b; point = pos; }
                 }
             }
             return best;

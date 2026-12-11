@@ -70,6 +70,14 @@ namespace SGI.World
 
         /// <summary>Los zombis pueden esconderse detrás de muebles (se puede apagar para depurar o para las pruebas).</summary>
         public static bool HidingEnabled = true;
+
+        /// <summary>
+        /// Saltar muebles (y los brincos del saltador). Lo decide el director de oleadas: en el modo oleadas solo a
+        /// partir de una oleada alta, para que al principio los zombis se limiten a rodear los muebles.
+        /// En las gafas es lo único que hacen con los muebles además de rodearlos (trepar, pasar por debajo y
+        /// esconderse siguen solo en el editor) y cada salto se valida con la NavMesh.
+        /// </summary>
+        public static bool JumpingAllowed = true;
         /// <summary>Probabilidad de esconderse cada vez que se dan las condiciones (se evalúa una vez por segundo).</summary>
         public static float HideChance = 0.45f;
 
@@ -555,7 +563,7 @@ namespace SGI.World
 
             if (dist > stopDistance)
             {
-                if (Application.isEditor && UpdateFurnitureBehaviour(dt, dist, straight)) return;
+                if ((Application.isEditor || JumpingAllowed) && UpdateFurnitureBehaviour(dt, dist, straight)) return;
 
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
@@ -627,7 +635,7 @@ namespace SGI.World
                 if (m_State != State.Walking) return true;   // ha empezado a esconderse
             }
 
-            if (m_Type == ZombieTypes.Jumper && !m_Approaching && dist > 3f)
+            if (m_Type == ZombieTypes.Jumper && JumpingAllowed && !m_Approaching && dist > 3f)
             {
                 m_LeapTimer -= dt;
                 if (m_LeapTimer <= 0f)
@@ -661,7 +669,8 @@ namespace SGI.World
             if (m_Type != ZombieTypes.Walker && Time.time >= m_CrossCooldown && RoomModel.HasData
                 && FurnitureCrossing.TryFind(transform.position, straight, 3.5f, out var hit, m_LastCrossed)
                 && hit.exitDist < dist - stopDistance * 0.5f
-                && FurnitureCrossing.CanCross(m_Type, hit, out var kind))
+                && FurnitureCrossing.CanCross(m_Type, hit, out var kind)
+                && CrossAllowed(kind) && LandingOnNavMesh(hit))
             {
                 m_Approaching = true;
                 m_ApproachHit = hit;
@@ -670,12 +679,24 @@ namespace SGI.World
             }
 
             // 2) esconderse detrás de un mueble si el jugador lo está mirando
-            if (HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
+            if (Application.isEditor && HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
                 && UnityEngine.Random.value < HideChance)
             {
                 m_HideCooldown = Time.time + 1.2f;   // no se evalúa a cada fotograma
                 if (TryBeginHiding()) return;
             }
+        }
+
+        /// <summary>Saltar depende de la oleada; trepar y pasar por debajo, solo en el editor (como antes).</summary>
+        static bool CrossAllowed(CrossKind kind) => kind == CrossKind.Jump ? JumpingAllowed : Application.isEditor;
+
+        /// <summary>Al otro lado del mueble hay suelo caminable (en las gafas no se aterriza fuera de la sala).</summary>
+        static bool LandingOnNavMesh(in FurnitureHit hit)
+        {
+            if (!RoomNavMesh.IsReady) return true;
+            Vector3 dir = hit.exit - hit.entry; dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector3.zero;
+            return RoomNavMesh.TrySample(hit.exit + dir * 0.35f, 0.35f, out _);
         }
 
         bool TryBeginHiding()

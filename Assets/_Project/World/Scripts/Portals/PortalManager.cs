@@ -242,7 +242,7 @@ namespace SGI.World
         bool RequestInternal(int maxAlive)
         {
             if (IsClosed || ZombieSpawner.Instance == null || (!Application.isEditor && !RoomNavMesh.CanPlay)) return false;
-            int max = maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies;
+            int max = PerformanceMonitor.CapZombies(maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies);
             if (ZombieSpawner.Instance.ActiveCount + PendingCount >= max) return false;
 
             if (m_ActiveCount == 0) return SpawnFallback(max);

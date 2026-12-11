@@ -98,6 +98,11 @@ namespace SGI.EditorTools
                         Check("B10: con el panel de inicio los poderes están desactivados (solo pellizco)", !GameFlow.PowersEnabled);
                         Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala Meta"));
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
+                        Check($"B10: el panel de inicio tiene solo dos opciones ({flow.StartPanel.Buttons.Count})", flow.StartPanel.Buttons.Count == 2);
+                        Check("B10: las opciones del panel se eligen con pellizco (tocar con el dedo, apagado)", !PokePanel.PokeEnabled);
+                        Check("A14: el monitor de rendimiento está activo", PerformanceMonitor.Instance != null);
+                        Check("A14: sin ahorro no se limita el máximo de zombis",
+                              PerformanceMonitor.Level > 0 || PerformanceMonitor.CapZombies(10) == 10);
                         Check($"B11: volumen general aplicado ({AudioListener.volume:0.00})",
                               Mathf.Approximately(AudioListener.volume, GameSettings.Instance.sfxVolume));
                         var s = GameSettings.Instance;
@@ -112,6 +117,7 @@ namespace SGI.EditorTools
                     {
                         Check("B10: el botón Oleadas empieza la partida", dir.Running && dir.Mode == GameMode.Waves && flow.Current == GameFlow.Phase.Playing);
                         Check("B10: el panel de inicio se oculta", !flow.StartPanel.Visible);
+                        Check("A8: en la primera oleada los zombis no saltan los muebles (solo los rodean)", !Zombie.JumpingAllowed);
                         Check("B10: en partida los poderes vuelven a funcionar", GameFlow.PowersEnabled);
                         Check($"B9: el HUD muestra la oleada ({hud.TopText})", hud.Visible && hud.TopText.StartsWith("OLEADA 1"));
                         Check("B10: en oleadas no se reaparece solo", !PlayerHealth.Instance.AutoRespawn);
@@ -204,6 +210,7 @@ namespace SGI.EditorTools
                     if (T > 0.5)
                     {
                         Check("B10: parar desde el menú vuelve al inicio", flow.StartPanel.Visible && flow.Current == GameFlow.Phase.Start && !hud.Visible);
+                        Check("A8: fuera de la partida de oleadas se vuelve a poder saltar", Zombie.JumpingAllowed);
                         Finish();
                     }
                     break;

@@ -5,9 +5,9 @@ using UnityEngine.InputSystem;
 namespace SGI.Player
 {
     /// <summary>
-    /// Panel flotante con textos y botones que se pulsan con la punta del índice derecho (o con el ratón en el
-    /// editor). Lo usan la pantalla de inicio y la de resultados (B10). Aparece delante del jugador y, si este
-    /// gira mucho la cabeza, se vuelve a colocar delante con suavidad.
+    /// Panel flotante con textos y dos botones que se eligen apuntando con la mano derecha y pellizcando
+    /// (PinchPointer), o con el ratón en el editor. Lo usan la pantalla de inicio y la de resultados (B10).
+    /// Aparece delante del jugador y, si este gira mucho la cabeza, se vuelve a colocar delante con suavidad.
     /// </summary>
     public class PokePanel : MonoBehaviour
     {
@@ -24,6 +24,12 @@ namespace SGI.Player
         bool m_Placed;
 
         public bool Visible => gameObject.activeSelf;
+
+        /// <summary>
+        /// Pulsar también tocando con la punta del índice. Apagado: al acercar la mano para pellizcar se pulsaban
+        /// opciones sin querer, y con solo dos opciones el pellizco a distancia es más cómodo (como en la muñeca).
+        /// </summary>
+        public static bool PokeEnabled = false;
 
         /// <summary>Paneles a la vista (inicio, resultados).</summary>
         public static int VisibleCount => s_Visible.Count;
@@ -152,13 +158,16 @@ namespace SGI.Player
         {
             Place(false);
 
-            // Dedo índice derecho
-            var det = GestureDetector.Instance;
-            var r = det != null ? det.GetState(HandSide.Right) : null;
-            bool hasTip = r != null && r.isTracked && det.GetPose(HandSide.Right) != HandPose.Fist;
-            Vector3 tip = hasTip ? transform.InverseTransformPoint(r.indexTip) : Vector3.zero;
-            foreach (var b in m_Buttons)
-                if (b != null && b.UpdateTouch(tip, hasTip)) break;
+            // Dedo índice derecho (solo si se admite tocar)
+            if (PokeEnabled)
+            {
+                var det = GestureDetector.Instance;
+                var r = det != null ? det.GetState(HandSide.Right) : null;
+                bool hasTip = r != null && r.isTracked && det.GetPose(HandSide.Right) != HandPose.Fist;
+                Vector3 tip = hasTip ? transform.InverseTransformPoint(r.indexTip) : Vector3.zero;
+                foreach (var b in m_Buttons)
+                    if (b != null && b.UpdateTouch(tip, hasTip)) break;
+            }
 
             // Ratón (editor)
             var mouse = Mouse.current;

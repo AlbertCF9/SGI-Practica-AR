@@ -165,6 +165,10 @@ namespace SGI.Player
                 get = () => S.showSceneDebug, set = v => { S.showSceneDebug = v; Changed(); } });
             debug.rows.Add(new CycleRow { label = "Oclusión", options = new[] { "Sin oclusión", "Profundidad", "Malla", "Híbrida" },
                 get = () => (int)S.occlusionMode, set = v => { S.occlusionMode = (OcclusionMode)v; Changed(); } });
+            debug.rows.Add(new ToggleRow { label = "Ver rendimiento",
+                get = () => S.showPerformance, set = v => { S.showPerformance = v; Changed(); } });
+            debug.rows.Add(new ToggleRow { label = "Rendimiento adaptativo",
+                get = () => S.adaptivePerformance, set = v => { S.adaptivePerformance = v; Changed(); } });
             debug.rows.Add(new ToggleRow { label = "Colocar portales (pellizco)",
                 get = () => PortalManager.PlacementMode, set = v => PortalManager.PlacementMode = v });
             debug.rows.Add(new ActionRow { label = "Portales a mano", button = "Quitar", action = PortalManager.ClearManual });

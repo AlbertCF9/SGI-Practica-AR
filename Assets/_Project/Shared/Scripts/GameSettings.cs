@@ -82,6 +82,10 @@ namespace SGI.Shared
         [Header("Depuración")]
         public bool showHandDebug = false;
         public bool showSceneDebug = false;
+        [Tooltip("A14 · Texto con los FPS, el fotograma más lento, zombis y manchas (PerformanceOverlay).")]
+        public bool showPerformance = false;
+        [Tooltip("A14 · Si las gafas no llegan a su frecuencia, se limitan los zombis a la vez y las manchas (PerformanceMonitor).")]
+        public bool adaptivePerformance = true;
         public OcclusionMode occlusionMode = OcclusionMode.Hybrid;
 
         /// <summary>Llamar después de cambiar valores desde el menú.</summary>

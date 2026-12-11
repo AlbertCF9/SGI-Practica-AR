@@ -218,7 +218,7 @@ namespace SGI.Player
             }
 
             // Límite global: se quita la más antigua
-            int max = Mathf.Clamp(GameSettings.Instance.maxDecals, 10, Capacity);
+            int max = Mathf.Clamp(PerformanceMonitor.CapDecals(GameSettings.Instance.maxDecals), 10, Capacity);
             while (m_Decals.Count >= max) Remove(0);
 
             var batch = type == DecalType.Blood ? m_Blood : type == DecalType.Drip ? m_Drip : m_Scorch;
