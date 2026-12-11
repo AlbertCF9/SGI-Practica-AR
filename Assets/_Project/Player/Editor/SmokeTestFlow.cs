@@ -97,6 +97,9 @@ namespace SGI.EditorTools
                         Check("B10: el panel de inicio aparece al arrancar", flow.StartPanel.Visible && flow.Current == GameFlow.Phase.Start);
                         Check("B10: con el panel de inicio los poderes están desactivados (solo pellizco)", !GameFlow.PowersEnabled);
                         Check($"B10: el panel informa de la sala ({flow.RoomStatus.Split('\n')[0]})", flow.RoomStatus.StartsWith("Sala Meta"));
+                        bool dims = RoomModel.TryGetDimensions(out float rw, out float rl, out float rh);
+                        Check($"A1: se calculan las medidas de la sala ({rw:0.00} × {rl:0.00} × {rh:0.00} m)", dims && rw > 1f && rl >= rw && rh > 1.5f && rh < 5f);
+                        Check($"A1: el panel enseña las medidas ({RoomModel.DimensionsText()})", flow.RoomStatus.Contains("Medidas") && flow.RoomStatus.Contains(" × "));
                         Check("B9: el HUD está oculto sin partida", !hud.Visible);
                         Check($"B10: el panel de inicio tiene solo dos opciones ({flow.StartPanel.Buttons.Count})", flow.StartPanel.Buttons.Count == 2);
                         Check("B10: las opciones del panel se eligen con pellizco (tocar con el dedo, apagado)", !PokePanel.PokeEnabled);

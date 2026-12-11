@@ -103,11 +103,77 @@ namespace SGI.World
             walls = 0;
             foreach (var s in s_Surfaces)
             {
-                if (s == null || s.GetComponentInParent<FallbackRoom>() != null) continue;
-                if (!Application.isEditor && s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() == null) continue;
+                if (!IsReal(s)) continue;
                 if (s.Type == SurfaceType.Floor) floorArea = Mathf.Max(floorArea, s.Size.x * s.Size.y);
                 if (s.Type == SurfaceType.Wall) walls++;
             }
+        }
+
+        /// <summary>
+        /// Superficie que viene de la sala del visor (en las gafas, un plano o una caja de Meta) y no de la sala
+        /// medida con el sensor. En el editor cuenta la sala de prueba de Sandbox_A.
+        /// </summary>
+        public static bool IsReal(SceneSurface s)
+        {
+            if (s == null || s.GetComponentInParent<FallbackRoom>() != null) return false;
+            if (Application.isEditor) return true;
+            return s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() != null
+                || s.GetComponent<UnityEngine.XR.ARFoundation.ARBoundingBox>() != null;
+        }
+
+        /// <summary>
+        /// Medidas de la sala del visor: ancho y largo del suelo más grande (largo ≥ ancho) y alto del suelo al techo
+        /// (sin techo: la pared más alta). Devuelve false si todavía no hay suelo.
+        /// </summary>
+        public static bool TryGetDimensions(out float width, out float length, out float height)
+        {
+            width = length = height = 0f;
+            SceneSurface floor = null;
+            float area = 0f;
+            foreach (var f in Of(SurfaceType.Floor))
+            {
+                if (!IsReal(f)) continue;
+                float a = Mathf.Abs(f.Size.x * f.Size.y);
+                if (floor == null || a > area) { floor = f; area = a; }
+            }
+            if (floor == null) return false;
+
+            float sx = Mathf.Abs(floor.Size.x), sy = Mathf.Abs(floor.Size.y);
+            width = Mathf.Min(sx, sy);
+            length = Mathf.Max(sx, sy);
+
+            float floorY = floor.Center.y;
+            bool ceiling = false;
+            foreach (var c in Of(SurfaceType.Ceiling))
+            {
+                if (!IsReal(c)) continue;
+                float h = c.Center.y - floorY;
+                if (h > 0.5f && (!ceiling || h < height)) { height = h; ceiling = true; }
+            }
+            if (!ceiling)
+                foreach (var w in Of(SurfaceType.Wall))
+                    if (IsReal(w)) height = Mathf.Max(height, Mathf.Abs(w.Size.y));
+            return true;
+        }
+
+        /// <summary>Texto con las medidas y lo detectado, para el panel de inicio y el log.</summary>
+        public static string DimensionsText()
+        {
+            int walls = 0, furniture = 0;
+            bool ceiling = false, door = false;
+            foreach (var s in s_Surfaces)
+            {
+                if (!IsReal(s)) continue;
+                if (s.Type == SurfaceType.Wall) walls++;
+                else if (s.Type == SurfaceType.Ceiling) ceiling = true;
+                else if (s.Type == SurfaceType.Door) door = true;
+                else if (s.Kind == SceneSurface.Shape.Box && s.Type.IsFurniture()) furniture++;
+            }
+            string origin = Application.isEditor ? "sala de prueba del editor" : "sala del visor";
+            if (!TryGetDimensions(out float w, out float l, out float h))
+                return $"Medidas ({origin}): sin suelo todavía · {walls} paredes, {furniture} muebles";
+            string heightTxt = h > 0f ? $"{h:0.00} m de alto" + (ceiling ? "" : " (sin techo: pared más alta)") : "alto desconocido";
+            return $"Medidas ({origin}): {w:0.00} × {l:0.00} m, {heightTxt} · {walls} paredes, {furniture} muebles" + (door ? ", puerta" : "");
         }
 
         /// <summary>Altura del suelo (Y). Si no hay suelo detectado: el del origen.</summary>

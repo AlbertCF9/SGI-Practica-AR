@@ -261,6 +261,23 @@ namespace SGI.Player
             return $"Sala de Meta: {floorTxt} · {wallTxt} · {navTxt}\n{hint}";
         }
 
+        string m_LastDimensions = "";
+        float m_NextDimensions;
+
+        /// <summary>
+        /// Medidas de la sala que da el visor (se recalculan cada 0,5 s). Cada vez que cambian se escriben en el log
+        /// ("[SGI] Medidas ..."), para comprobarlas con adb logcat aunque no se mire el panel.
+        /// </summary>
+        string Dimensions()
+        {
+            if (Time.unscaledTime < m_NextDimensions) return m_LastDimensions;
+            m_NextDimensions = Time.unscaledTime + 0.5f;
+            string text = RoomModel.DimensionsText();
+            if (text != m_LastDimensions) Debug.Log("[SGI] " + text);
+            m_LastDimensions = text;
+            return text;
+        }
+
         void UpdateRoomStatus()
         {
             if (m_RoomText == null) return;
@@ -279,17 +296,17 @@ namespace SGI.Player
                 int surfaces = RoomModel.Surfaces.Count, furniture = 0;
                 foreach (var _ in RoomModel.Furniture()) furniture++;
                 bool door = RoomModel.MainDoor() != null;
-                m_RoomText.text = $"Sala Meta: {RoomModel.FloorArea:0.0} m2; {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)");
+                m_RoomText.text = $"Sala Meta: {RoomModel.FloorArea:0.0} m2; {surfaces} superficies, {furniture} muebles" + (door ? " y la puerta" : " (sin puerta: portales a mano)") + "\n" + Dimensions();
                 m_RoomText.color = new Color(0.45f, 1f, 0.55f);
             }
             else if (Time.time < m_BlockedUntil)
             {
-                m_RoomText.text = "NO SE PUEDE EMPEZAR TODAVÍA. " + MissingRoomText();
+                m_RoomText.text = "NO SE PUEDE EMPEZAR TODAVÍA. " + MissingRoomText() + "\n" + Dimensions();
                 m_RoomText.color = new Color(1f, 0.35f, 0.3f);
             }
             else if (Time.time - m_StartTime > roomWait)
             {
-                m_RoomText.text = MissingRoomText();
+                m_RoomText.text = MissingRoomText() + "\n" + Dimensions();
                 m_RoomText.color = new Color(1f, 0.75f, 0.3f);
             }
         }
