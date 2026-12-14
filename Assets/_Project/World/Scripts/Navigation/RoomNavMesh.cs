@@ -20,7 +20,7 @@ namespace SGI.World
         public static bool IsReady { get; private set; }
         /// <summary>Área caminable de la última construcción (m²); -1 si aún no ha terminado ninguna.</summary>
         public static float LastWalkable { get; private set; } = -1f;
-        public static bool CanPlay => IsReady && (Application.isEditor || RoomModel.HasRealLayout);
+        public static bool CanPlay => IsReady && (Application.isEditor || RoomModel.HasPlayableLayout);
         /// <summary>Se avisa cada vez que termina una construcción (PortalManager recalcula los puntos).</summary>
         public static event Action Built;
 
@@ -92,7 +92,7 @@ namespace SGI.World
 
         void StartBuild()
         {
-            if (!Application.isEditor && !RoomModel.HasRealLayout) return;
+            if (!Application.isEditor && !RoomModel.HasPlayableLayout) return;
             Bounds bounds = default;
             bool found = false;
             foreach (var floor in RoomModel.Of(SurfaceType.Floor))
@@ -167,7 +167,14 @@ namespace SGI.World
             foreach (var f in RoomModel.Of(SurfaceType.Floor))
             {
                 var plane = f.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>();
-                if (plane == null) continue;
+                if (plane == null)
+                {
+                    // Suelo medido con el sensor: un rectángulo, sin polígono de Meta
+                    if (f.GetComponentInParent<FallbackRoom>() == null) continue;
+                    var p = f.transform.InverseTransformPoint(point);
+                    if (Mathf.Abs(p.x) <= f.Size.x * 0.5f && Mathf.Abs(p.z) <= f.Size.y * 0.5f) return true;
+                    continue;
+                }
                 var boundary = plane.boundary;
                 if (!boundary.IsCreated || boundary.Length < 3) continue;
                 var local = plane.transform.InverseTransformPoint(point);

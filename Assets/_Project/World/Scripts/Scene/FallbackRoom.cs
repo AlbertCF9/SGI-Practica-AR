@@ -70,8 +70,8 @@ namespace SGI.World
         static void Create()
         {
             IsActive = false; MeasuredWalls = 0; FurnitureFound = 0; PointCount = 0; FloorMeasured = false;
-            // Strict mode: never create synthetic geometry on the headset.
-            // The editor already has its own test room.
+            // Solo en las gafas (el editor ya tiene su sala de prueba). Si la sala de Meta llega, esta no se crea.
+            if (!Application.isEditor) new GameObject("FallbackRoom").AddComponent<FallbackRoom>();
         }
 
         void Start() => m_Start = Time.time;
@@ -186,6 +186,7 @@ namespace SGI.World
             // suelo, el "suelo" quedaba a la altura de la mesa y los zombis andaban por encima del jugador.
             if (FindFloor(out float floor))
             {
+                if (!FloorMeasured) changed = true; // primera medida: hay que rehacer las rutas
                 FloorMeasured = true;
                 if (Mathf.Abs(floor - m_FloorY) > 0.03f) { m_FloorY = floor; changed = true; }
             }
