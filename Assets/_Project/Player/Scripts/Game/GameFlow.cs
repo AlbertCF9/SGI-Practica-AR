@@ -289,8 +289,7 @@ namespace SGI.Player
                 string meta = MetaRoomSetup.LastMessage;
                 m_RoomText.text = $"Midiendo la sala con el sensor: {floor}, {FallbackRoom.MeasuredWalls}/4 paredes, {FallbackRoom.FurnitureFound} muebles\n" +
                                   (string.IsNullOrEmpty(meta)
-                                      ? RoomNavMesh.CanPlay ? "Ya puedes empezar. Sigue mirando para afinar la sala."
-                                      : "Gira despacio mirando suelo, paredes y muebles: se dibujan en verde, azul y naranja."
+                                      ? "Gira despacio mirando suelo, paredes y muebles: se dibujan en verde, azul y naranja."
                                       : meta);
                 m_RoomText.color = new Color(1f, 0.85f, 0.4f);
             }

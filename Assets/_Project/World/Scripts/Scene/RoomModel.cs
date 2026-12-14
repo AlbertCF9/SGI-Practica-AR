@@ -93,9 +93,6 @@ namespace SGI.World
             }
         }
 
-        /// <summary>Se puede jugar: sala de Meta completa o, si las gafas la niegan, sala medida con el suelo ya visto.</summary>
-        public static bool HasPlayableLayout => HasRealLayout || (FallbackRoom.IsActive && FallbackRoom.FloorMeasured);
-
         /// <summary>
         /// Lo que hay de sala real (planos de Meta, no la sala medida): el terra más grande (m²) y el número de
         /// paredes. HasRealLayout pide terra &gt; 0,5 m² y 3 paredes; el panel de inicio lo enseña para saber qué falta.
