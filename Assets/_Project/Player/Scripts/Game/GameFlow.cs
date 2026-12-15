@@ -257,8 +257,12 @@ namespace SGI.Player
             else if (RoomNavMesh.LastWalkable < 0f) navTxt = "rutas: calculando...";
             else if (RoomNavMesh.LastWalkable <= 0.1f) navTxt = $"rutas NO ({RoomNavMesh.LastWalkable:0.0} m2 caminables)";
             else navTxt = $"rutas: {RoomNavMesh.LastWalkable:0.0} m2, ajustando...";
+            // Play con Link: las gafas no escanean, solo mandan al PC la sala ya guardada (si Link lo permite)
+            bool link = Application.isEditor && UnityEngine.XR.XRSettings.isDeviceActive;
             string hint = floor <= 0.5f || walls < 3
-                ? "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\nSi ya lo hiciste, revisa el permiso de datos espaciales y compila con Development Build."
+                ? (link
+                    ? "Play con Link: en la app Meta Horizon Link del PC › Ajustes › Beta, activa \"Spatial Data over Meta Quest Link\"\ny vuelve a dar Play. La sala tiene que estar ya escaneada en las gafas (Entorno físico › Configuración del espacio)."
+                    : "Ajustes › Entorno físico › Configuración del espacio: marca suelo y 3+ paredes\nSi ya lo hiciste, revisa el permiso de datos espaciales.")
                 : "La sala está, pero las rutas aún no están listas: espera unos segundos.";
             return $"Sala de Meta: {floorTxt} · {wallTxt} · {navTxt}\n{hint}";
         }

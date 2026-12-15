@@ -112,7 +112,6 @@ namespace SGI.Player
                 get = () => S.waveBreak, set = v => { S.waveBreak = v; Changed(); }, format = v => $"{v:0} s" });
             modo.rows.Add(new StepRow { label = "Volumen", min = 0f, max = 1f, step = 0.1f,
                 get = () => S.sfxVolume, set = v => { S.sfxVolume = v; Changed(); }, format = v => $"{v * 100:0} %" });
-            modo.rows.Add(new ActionRow { label = "Sala", button = "Escanear (Meta)", action = MetaRoomSetup.Request });
             modo.rows.Add(new StepRow { label = "Dificultad inicial", min = 1, max = 10, step = 1,
                 get = () => S.startDifficulty, set = v => { S.startDifficulty = Mathf.RoundToInt(v); Changed(); }, format = v => $"{v:0}" });
 

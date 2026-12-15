@@ -5,6 +5,7 @@ using UnityEngine.XR.OpenXR.Features.Meta;
 namespace SGI.World
 {
     /// <summary>
+    /// (Ya no hay botón en el menú: se pulsaba sin querer y abría el escaneo. La sala se escanea en Ajustes.)
     /// Abre desde el juego el escaneo de la sala de Meta (Space Setup / scene capture), sin tener que salir a
     /// Ajustes. Antes se asegura de que la app tiene el permiso de datos espaciales (USE_SCENE): sin él las gafas
     /// no comparten la sala aunque esté escaneada. Al volver al juego, FallbackRoom vuelve a pedir la sala.
@@ -35,7 +36,7 @@ namespace SGI.World
 
         const string PermissionHelp =
             "Sin permiso de datos espaciales. Ajustes › Privacidad y seguridad › Permisos de apps ›\n" +
-            "Datos espaciales › activa Aula Zero, y vuelve a pulsar Escanear sala.";
+            "Datos espaciales › activa Aula Zero y vuelve a abrir el juego.";
 
         static void Capture()
         {

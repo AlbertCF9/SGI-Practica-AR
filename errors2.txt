@@ -1,0 +1,45 @@
+XR: Error setting active audio output driver. Falling back to default.
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+OVRPlugin/UnityOpenXR:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OVRPlugin.cs:13311)
+Meta.XR.MetaXRFeature:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:322)
+UnityEngine.XR.Management.XRGeneralSettings:AttemptInitializeXRSDKOnLoad ()
+
+ErrorFunctionUnsupported: xrGetInstanceProcAddr failed to get function pointer for 'xrAgenticRegisterExternalToolMETAX1'.
+UnityEngine.Debug:LogWarning (object)
+Meta.XR.OpenXRNativeFuncs:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrAgenticRegisterExternalToolMETAX1> (Meta.XR.OpenXRNativeFuncs/xrGetInstanceProcAddr,Meta.XR.XrInstance,string,Meta.XR.OpenXRNativeFuncs/xrAgenticRegisterExternalToolMETAX1&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/OpenXRNativeFuncs.cs:64)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrAgenticRegisterExternalToolMETAX1> (string,Meta.XR.OpenXRNativeFuncs/xrAgenticRegisterExternalToolMETAX1&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:182)
+Meta.XR.MetaXRFeature:BindFunctionPointers () (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:515)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:134)
+Meta.XR.MetaXRFeature:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:327)
+UnityEngine.XR.Management.XRGeneralSettings:AttemptInitializeXRSDKOnLoad () (at ./Library/PackageCache/com.unity.xr.management@ca5b202bb583/Runtime/XRGeneralSettings.cs:99)
+
+ErrorFunctionUnsupported: xrGetInstanceProcAddr failed to get function pointer for 'xrSetHandTrackingFrequencyHintMETA'.
+UnityEngine.Debug:LogWarning (object)
+Meta.XR.OpenXRNativeFuncs:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrSetHandTrackingFrequencyHintMETA> (Meta.XR.OpenXRNativeFuncs/xrGetInstanceProcAddr,Meta.XR.XrInstance,string,Meta.XR.OpenXRNativeFuncs/xrSetHandTrackingFrequencyHintMETA&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/OpenXRNativeFuncs.cs:64)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrSetHandTrackingFrequencyHintMETA> (string,Meta.XR.OpenXRNativeFuncs/xrSetHandTrackingFrequencyHintMETA&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:182)
+Meta.XR.MetaXRFeature:BindFunctionPointers () (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:520)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:134)
+Meta.XR.MetaXRFeature:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:327)
+UnityEngine.XR.Management.XRGeneralSettings:AttemptInitializeXRSDKOnLoad () (at ./Library/PackageCache/com.unity.xr.management@ca5b202bb583/Runtime/XRGeneralSettings.cs:99)
+
+ErrorFunctionUnsupported: xrGetInstanceProcAddr failed to get function pointer for 'xrRequestSceneCaptureFB'.
+UnityEngine.Debug:LogWarning (object)
+Meta.XR.OpenXRNativeFuncs:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrRequestSceneCaptureFB> (Meta.XR.OpenXRNativeFuncs/xrGetInstanceProcAddr,Meta.XR.XrInstance,string,Meta.XR.OpenXRNativeFuncs/xrRequestSceneCaptureFB&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/OpenXRNativeFuncs.cs:64)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:GetInstanceDelegate<Meta.XR.OpenXRNativeFuncs/xrRequestSceneCaptureFB> (string,Meta.XR.OpenXRNativeFuncs/xrRequestSceneCaptureFB&) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:182)
+Meta.XR.MetaXRFeature:BindSpatialEntityFunctionPointers () (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRSpatialEntityFeature.cs:63)
+Meta.XR.MetaXRFeature:BindFunctionPointers () (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:521)
+Meta.XR.MetaFeatureBase`1<Meta.XR.MetaXRFeature>:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaFeatureBase.cs:134)
+Meta.XR.MetaXRFeature:OnInstanceCreate (ulong) (at ./Library/PackageCache/com.meta.xr.sdk.core@a556dbe887c2/Scripts/OpenXRFeatures/MetaXRFeature.cs:327)
+UnityEngine.XR.Management.XRGeneralSettings:AttemptInitializeXRSDKOnLoad () (at ./Library/PackageCache/com.unity.xr.management@ca5b202bb583/Runtime/XRGeneralSettings.cs:99)
+
+No Camera Floor Offset GameObject specified for XR Origin, using attached GameObject.
+UnityEngine.Debug:LogWarning (object,UnityEngine.Object)
+Unity.XR.CoreUtils.XROrigin:Awake () (at ./Library/PackageCache/com.unity.xr.core-utils@a8b900321199/Runtime/XROrigin.cs:527)
+
+InvalidOperationException: Trackable 7080FBDF96B1B355-8D45DBAEFB09CD81 being updated this frame has at least one other action associated with it.
+UnityEngine.XR.ARSubsystems.ValidationUtility`1[T].AddToSetAndThrowIfDuplicate (UnityEngine.XR.ARSubsystems.TrackableId trackableId, System.Boolean shouldBeInDictionary, System.String action) (at ./Library/PackageCache/com.unity.xr.arfoundation@13d2457b468b/Runtime/ARSubsystems/Common/TrackingSubsystem/ValidationUtility.cs:74)
+UnityEngine.XR.ARSubsystems.ValidationUtility`1[T].ValidateAndThrow (UnityEngine.XR.ARSubsystems.TrackableChanges`1[T] changes) (at ./Library/PackageCache/com.unity.xr.arfoundation@13d2457b468b/Runtime/ARSubsystems/Common/TrackingSubsystem/ValidationUtility.cs:32)
+UnityEngine.XR.ARSubsystems.ValidationUtility`1[T].ValidateAndDisposeIfThrown (UnityEngine.XR.ARSubsystems.TrackableChanges`1[T] changes) (at ./Library/PackageCache/com.unity.xr.arfoundation@13d2457b468b/Runtime/ARSubsystems/Common/TrackingSubsystem/ValidationUtility.cs:55)
+UnityEngine.XR.ARSubsystems.XRBoundingBoxSubsystem.GetChanges (Unity.Collections.Allocator allocator) (at ./Library/PackageCache/com.unity.xr.arfoundation@13d2457b468b/Runtime/ARSubsystems/BoundingBoxes/XRBoundingBoxSubsystem.cs:48)
+UnityEngine.XR.ARFoundation.ARTrackableManager`5[TSubsystem,TSubsystemDescriptor,TProvider,TSessionRelativeData,TTrackable].Update () (at ./Library/PackageCache/com.unity.xr.arfoundation@13d2457b468b/Runtime/ARFoundation/Common/TrackingSubsystem/ARTrackableManager.cs:113)
+
