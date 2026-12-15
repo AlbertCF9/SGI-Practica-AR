@@ -24,6 +24,8 @@ namespace SGI.World
         const string ScenePermission = "com.oculus.permission.USE_SCENE";
 
         int m_LayerMesh, m_LayerFurniture;
+        bool m_WaitingPermission;
+        bool m_WasUnfocused;
 
         void Awake()
         {
@@ -47,7 +49,7 @@ namespace SGI.World
         /// <summary>
         /// El AROcclusionManager empieza apagado en la escena. Solo se enciende si hay subsistema de profundidad:
         /// si se enciende sin él, AR Foundation lanza un NullReferenceException al apagarlo (al salir de Play).
-        /// En las gafas lo enciende RestartManagers cuando hay permiso de escena.
+        /// En las gafas lo enciende EnableManagers cuando hay permiso de escena.
         /// </summary>
         static void EnableOcclusionIfSupported()
         {
@@ -72,11 +74,22 @@ namespace SGI.World
         void RequestScenePermission()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) { RestartManagers(); return; }
-            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, FindFirstObjectByType<AROcclusionManager>() })
+            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission))
+            {
+                m_WaitingPermission = false;
+                EnableManagers(restartRunning: false);
+                return;
+            }
+            m_WaitingPermission = true;
+            var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
+            foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, occlusion })
                 if (b != null) b.enabled = false;
             var callbacks = new UnityEngine.Android.PermissionCallbacks();
-            callbacks.PermissionGranted += _ => RestartManagers();
+            callbacks.PermissionGranted += _ =>
+            {
+                m_WaitingPermission = false;
+                EnableManagers(restartRunning: true);
+            };
             callbacks.PermissionDenied += _ => Debug.LogWarning("[SGI] Spatial permission denied; game blocked.");
             UnityEngine.Android.Permission.RequestUserPermission(ScenePermission, callbacks);
 #endif
@@ -85,19 +98,27 @@ namespace SGI.World
         void OnApplicationFocus(bool focus)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (focus && UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) RestartManagers();
+            if (!focus) { m_WasUnfocused = true; return; }
+            if (!m_WasUnfocused) return;
+            m_WasUnfocused = false;
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(ScenePermission)) return;
+            if (m_WaitingPermission || !RoomModel.HasRealLayout)
+            {
+                m_WaitingPermission = false;
+                EnableManagers(restartRunning: true);
+            }
 #endif
         }
 
-        void RestartManagers()
+        void EnableManagers(bool restartRunning)
         {
             // La oclusión por profundidad también necesita el permiso de escena antes de empezar
             var occlusion = FindFirstObjectByType<AROcclusionManager>(FindObjectsInactive.Include);
             foreach (Behaviour b in new Behaviour[] { planeManager, boundingBoxManager, meshManager, occlusion })
             {
                 if (b == null) continue;
-                b.enabled = false;
-                b.enabled = true;
+                if (restartRunning && b.enabled) b.enabled = false;
+                if (!b.enabled) b.enabled = true;
             }
             Debug.Log("[SGI] Permiso de escena concedido: cargando la sala.");
         }
@@ -106,11 +127,11 @@ namespace SGI.World
 
         void OnPlanesChanged(ARTrackablesChangedEventArgs<ARPlane> args)
         {
-            foreach (var plane in args.added) ApplyPlane(plane);
-            foreach (var plane in args.updated) ApplyPlane(plane);
+            foreach (var plane in args.added) ApplyPlane(plane, true);
+            foreach (var plane in args.updated) ApplyPlane(plane, false);
         }
 
-        void ApplyPlane(ARPlane plane)
+        void ApplyPlane(ARPlane plane, bool isAdded)
         {
             if (plane == null) return;
             var surface = plane.GetComponent<SceneSurface>();
@@ -122,7 +143,7 @@ namespace SGI.World
                 new Vector3(plane.centerInPlaneSpace.x, 0f, plane.centerInPlaneSpace.y));
 
             plane.gameObject.layer = m_LayerMesh;
-            if (verbose || type == SurfaceType.Floor) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
+            if (isAdded && (verbose || type == SurfaceType.Floor)) Debug.Log($"[A1] Plano {type} {plane.size.x:0.0}×{plane.size.y:0.0} m");
         }
 
         // ------------------------------------------------------------------ cajas de muebles
@@ -157,20 +178,20 @@ namespace SGI.World
         void OnMeshesChanged(ARMeshesChangedEventArgs args)
         {
             if (args.added != null)
-                foreach (var mf in args.added) ApplyMesh(mf);
+                foreach (var mf in args.added) ApplyMesh(mf, true);
             if (args.updated != null)
-                foreach (var mf in args.updated) ApplyMesh(mf);
+                foreach (var mf in args.updated) ApplyMesh(mf, !RoomNavMesh.IsReady);
             if (args.removed != null)
                 foreach (var mf in args.removed)
                     if (mf != null && mf.TryGetComponent(out MeshRenderer r)) { RoomModel.UnregisterMesh(r); if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f); }
         }
 
-        void ApplyMesh(MeshFilter mf)
+        void ApplyMesh(MeshFilter mf, bool scheduleNavMesh)
         {
             if (mf == null) return;
             mf.gameObject.layer = m_LayerMesh;
             if (mf.TryGetComponent(out MeshRenderer r)) RoomModel.RegisterMesh(r);
-            if (RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f);
+            if (scheduleNavMesh && RoomNavMesh.Instance != null) RoomNavMesh.Instance.Schedule(1.5f);
         }
     }
 }

@@ -59,6 +59,7 @@ namespace SGI.World
             {
                 int n = 0;
                 for (int i = 0; i < m_ActiveCount; i++) if (m_Portals[i].Current == Portal.State.Warning) n++;
+                if (m_FallbackPortal != null && m_FallbackPortal.Current == Portal.State.Warning) n++;
                 return n;
             }
         }
@@ -105,7 +106,7 @@ namespace SGI.World
         {
             m_Candidates.Clear();
             HasDoor = false;
-            if (!RoomModel.HasData || (!Application.isEditor && !RoomNavMesh.CanPlay)) { SyncActive(); return; }
+            if (!RoomModel.HasData || (!RoomModel.IsEditorRoom && !RoomNavMesh.CanPlay)) { SyncActive(); return; }
             float floorY = RoomModel.FloorY;
 
             var door = RoomModel.MainDoor();
@@ -125,8 +126,13 @@ namespace SGI.World
             {
                 Vector3 n = wall.Normal; n.y = 0f;
                 if (n.sqrMagnitude < 0.5f) continue;            // no es vertical
-                Vector3 axis = wall.Right; axis.y = 0f; axis.Normalize();
-                float half = wall.Size.x * 0.5f - wallMargin;
+                Vector3 axis = wall.Right;
+                float wallWidth = wall.Size.x;
+                if (Mathf.Abs(axis.y) > 0.5f) { axis = wall.Forward; wallWidth = wall.Size.y; }
+                axis.y = 0f;
+                if (axis.sqrMagnitude < 0.01f) continue;
+                axis.Normalize();
+                float half = wallWidth * 0.5f - wallMargin;
                 if (half < 0f) continue;
                 int count = Mathf.Max(1, Mathf.FloorToInt(half * 2f / wallSpacing) + 1);
                 for (int i = 0; i < count; i++)
@@ -157,15 +163,33 @@ namespace SGI.World
 
         bool IsClear(SpawnPoint p, float navTolerance)
         {
+            if (!RoomModel.IsEditorRoom && !RoomNavMesh.CanPlay) return false;
+            if (RoomNavMesh.IsReady)
+            {
+                float tol = RoomModel.IsEditorRoom ? navTolerance : Mathf.Max(navTolerance, 1.2f);
+                if (!RoomNavMesh.TrySample(p.position + p.normal * (insideOffset + 0.4f), tol, out var nav))
+                    return false;
+                if (!RoomModel.IsEditorRoom && !HasPathToPlayer(nav))
+                    return false;
+                return true;
+            }
             int furniture = 1 << Mathf.Max(0, Layers.Index(Layers.Furniture));
             Vector3 front = p.position + p.normal * 0.55f + Vector3.up * 0.75f;
             var rot = Quaternion.LookRotation(p.normal, Vector3.up);
             if (Physics.CheckBox(front, new Vector3(0.35f, 0.65f, 0.4f), rot, furniture, QueryTriggerInteraction.Ignore))
                 return false;
-            if (!Application.isEditor && !RoomNavMesh.CanPlay) return false;
-            if (RoomNavMesh.IsReady && !RoomNavMesh.TrySample(p.position + p.normal * (insideOffset + 0.4f), navTolerance, out _))
-                return false;
             return true;
+        }
+
+        static bool HasPathToPlayer(Vector3 from)
+        {
+            var head = PlayerRef.Head != null ? PlayerRef.Head : (Camera.main != null ? Camera.main.transform : null);
+            if (head == null) return true;
+            Vector3 goal = new Vector3(head.position.x, RoomModel.FloorY, head.position.z);
+            if (!RoomNavMesh.TrySample(goal, 1.5f, out var target)) return true;
+            var path = new UnityEngine.AI.NavMeshPath();
+            return UnityEngine.AI.NavMesh.CalculatePath(from, target, UnityEngine.AI.NavMesh.AllAreas, path)
+                && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
         }
 
         // ================================================================ A4 · portales activos
@@ -218,6 +242,7 @@ namespace SGI.World
                 else m_Portals[i].ForceClose();
             }
             m_ActiveCount = chosen.Count;
+            if (RoomModel.HasData) Debug.Log($"[SGI] Portales: candidatos={m_Candidates.Count}, activos={m_ActiveCount}");
         }
 
         Portal CreatePortal(SpawnPoint p)
@@ -241,7 +266,7 @@ namespace SGI.World
 
         bool RequestInternal(int maxAlive)
         {
-            if (IsClosed || ZombieSpawner.Instance == null || (!Application.isEditor && !RoomNavMesh.CanPlay)) return false;
+            if (IsClosed || ZombieSpawner.Instance == null || (!RoomModel.IsEditorRoom && !RoomNavMesh.CanPlay)) return false;
             int max = PerformanceMonitor.CapZombies(maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies);
             if (ZombieSpawner.Instance.ActiveCount + PendingCount >= max) return false;
 
@@ -264,29 +289,59 @@ namespace SGI.World
         void OnPortalOpened(Portal p, int max)
         {
             var sp = p.Point;
-            if (!Application.isEditor)
+            if (!RoomModel.IsEditorRoom)
             {
-                if (!RoomNavMesh.CanPlay || !IsClear(sp, 0.4f)) return;
+                if (!RoomNavMesh.CanPlay) return;
                 Vector3 entry = sp.position + sp.normal * (insideOffset + 0.4f);
-                if (RoomNavMesh.TrySample(entry, 0.4f, out var nav)) ZombieSpawner.Spawn(nav);
+                if (RoomNavMesh.TrySample(entry, 1.2f, out var nav)) ZombieSpawner.Spawn(nav);
                 return;
             }
             Vector3 inside = sp.position - sp.normal * insideOffset;
             ZombieSpawner.SpawnEmerging(inside, sp.normal, sp.ClipPlane, emergeDistance + insideOffset * 0.5f, max);
         }
 
-        /// <summary>Sala sin paredes detectadas: el zombi se levanta del suelo delante del jugador.</summary>
+        Portal m_FallbackPortal;
+
+        /// <summary>Sala sin paredes libres: abre un portal en un punto caminable al azar (preferiblemente lejos).</summary>
         bool SpawnFallback(int max)
         {
             if (ZombieSpawner.Instance.ActiveCount >= max) return false;
             var head = PlayerRef.Head != null ? PlayerRef.Head : (Camera.main != null ? Camera.main.transform : null);
             if (head == null) return false;
-            Vector3 dir = Quaternion.Euler(0f, Random.Range(-60f, 60f), 0f) * Flat(head.forward).normalized;
-            Vector3 pos = head.position + dir * 3f;
-            if (RoomNavMesh.TrySample(new Vector3(pos.x, RoomModel.FloorY, pos.z), 1f, out Vector3 nav)) pos = nav;
-            else if (!Application.isEditor) return false;
-            GameEvents.RaisePortalOpening(pos);
-            return ZombieSpawner.Spawn(pos) != null;
+            Vector3 fwd = Flat(head.forward).normalized;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            float[] dists = { 6.0f, 4.8f, 3.8f, 2.8f, 2.0f };
+            var farSpots = new List<Vector3>();
+            Vector3 fallbackSpot = default;
+            float bestDistSq = -1f;
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                float angle = Random.Range(-180f, 180f);
+                Vector3 dir = Quaternion.Euler(0f, angle, 0f) * fwd;
+                Vector3 pos = head.position + dir * dists[attempt % dists.Length];
+                if (RoomNavMesh.TrySample(new Vector3(pos.x, RoomModel.FloorY, pos.z), 1.5f, out Vector3 nav))
+                {
+                    if (!RoomModel.IsEditorRoom && !HasPathToPlayer(nav)) continue;
+                    float dSq = Flat(nav - head.position).sqrMagnitude;
+                    if (dSq >= 2.2f * 2.2f) farSpots.Add(nav);
+                    if (dSq > bestDistSq) { bestDistSq = dSq; fallbackSpot = nav; }
+                }
+                else if (RoomModel.IsEditorRoom && bestDistSq < 0f)
+                {
+                    fallbackSpot = pos;
+                    bestDistSq = Flat(pos - head.position).sqrMagnitude;
+                }
+            }
+            if (bestDistSq < 0f) return false;
+            Vector3 chosen = farSpots.Count > 0 ? farSpots[Random.Range(0, farSpots.Count)] : fallbackSpot;
+            Vector3 toPlayer = Flat(head.position - chosen);
+            var sp = new SpawnPoint(chosen, toPlayer.sqrMagnitude > 0.01f ? toPlayer : Vector3.forward, false, false);
+            if (m_FallbackPortal == null) m_FallbackPortal = CreatePortal(sp);
+            else if (m_FallbackPortal.IsBusy) return false;
+            else m_FallbackPortal.SetPoint(sp);
+            if (!m_FallbackPortal.BeginWarning(warningTime, _ => ZombieSpawner.Spawn(chosen))) return false;
+            GameEvents.RaisePortalOpening(m_FallbackPortal.Center);
+            return true;
         }
 
         /// <summary>Cierra los portales que estaban avisando sin que salga su zombi (al parar la partida).</summary>
@@ -294,6 +349,7 @@ namespace SGI.World
         {
             if (Instance == null) return;
             foreach (var p in Instance.m_Portals) p.ForceClose();
+            if (Instance.m_FallbackPortal != null) Instance.m_FallbackPortal.ForceClose();
         }
 
         /// <summary>Cierra todos los portales durante unos segundos (contrato con B: ataque definitivo).</summary>
@@ -302,6 +358,7 @@ namespace SGI.World
             if (Instance == null) return;
             Instance.m_ClosedUntil = Time.time + seconds;
             foreach (var p in Instance.m_Portals) p.ForceClose();
+            if (Instance.m_FallbackPortal != null) Instance.m_FallbackPortal.ForceClose();
         }
 
         // ================================================================ A3 · portales a mano

@@ -109,6 +109,9 @@ namespace SGI.World
             }
         }
 
+        /// <summary>True solo cuando se prueba en el editor SIN visor conectado (sala falsa de prueba).</summary>
+        public static bool IsEditorRoom => Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive;
+
         /// <summary>
         /// Superficie que viene de la sala del visor (en las gafas, un plano o una caja de Meta) y no de la sala
         /// medida con el sensor. En el editor cuenta la sala de prueba de Sandbox_A.
@@ -117,7 +120,7 @@ namespace SGI.World
         {
             if (s == null || s.GetComponentInParent<FallbackRoom>() != null) return false;
             // En el editor sin gafas cuenta la sala de prueba; con las gafas por Link solo la sala del visor
-            if (Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive) return true;
+            if (IsEditorRoom) return true;
             return s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() != null
                 || s.GetComponent<UnityEngine.XR.ARFoundation.ARBoundingBox>() != null;
         }
@@ -170,7 +173,7 @@ namespace SGI.World
                 else if (s.Type == SurfaceType.Door) door = true;
                 else if (s.Kind == SceneSurface.Shape.Box && s.Type.IsFurniture()) furniture++;
             }
-            string origin = Application.isEditor ? "sala de prueba del editor" : "sala del visor";
+            string origin = (Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive) ? "sala de prueba del editor" : "sala del visor";
             if (!TryGetDimensions(out float w, out float l, out float h))
                 return $"Medidas ({origin}): sin suelo todavía · {walls} paredes, {furniture} muebles";
             string heightTxt = h > 0f ? $"{h:0.00} m de alto" + (ceiling ? "" : " (sin techo: pared más alta)") : "alto desconocido";

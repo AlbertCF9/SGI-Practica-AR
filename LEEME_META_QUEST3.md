@@ -6,9 +6,10 @@ Proyecto modificado a partir del ZIP original. Unity 6000.5.0f1; se mantienen lo
 1. Descomprimir en una carpeta nueva y abrirla con Unity Hub.
 2. Abrir Assets/_Project/World/Scenes/Sandbox_A.unity.
 3. Seleccionar Android en Build Profiles. OpenXR Android ya tiene Session, Planes, Bounding Boxes, Meshing, Passthrough y Occlusion activados.
-4. Conectar Quest 3 por USB, activar modo desarrollador y aceptar depuracion USB. Build And Run.
+4. Conectar Quest 3 por USB, activar modo desarrollador y aceptar depuracion USB. Usar `SGI > Compilar, instalar y abrir en las gafas` (o activar **Development Build** en Build Profiles si usas Build And Run; las builds de release reciben `ERROR_PACKAGE_UNTRUSTED` y no reciben la sala).
 5. En el visor, entrar en la habitacion que ya tiene Space Setup y aceptar el permiso de datos espaciales. No es necesario volver a escanear si los datos se recuperan correctamente.
 6. Esperar al mensaje Sala Meta y comenzar. Si no carga, revisar permisos de la app y usar Escanear sala solo si hace falta. Volver a abrir la aplicacion si persiste.
+7. Para probar con Play desde Unity (Meta Quest Link), activar "Passthrough over Meta Quest Link" en la app de Meta Quest Link del PC (Ajustes > Beta > Funciones de tiempo de ejecucion para desarrolladores).
 
 ## Importante: no activar los Building Blocks de Meta
 La sala se lee con AR Foundation (XR Origin + AR Session, script ARSceneLoader). Los Building Blocks `[BuildingBlock] Camera Rig`, `MR Utility Kit` y `EffectMesh` estan en Sandbox_A pero desactivados: si se activan hay dos camaras y dos espacios de seguimiento, y MRUK puede cargar una sala de ejemplo en lugar del aula real, con lo que el juego no reconoce las dimensiones. No anadir otros bloques de camara o de escena.

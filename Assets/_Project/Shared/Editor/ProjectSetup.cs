@@ -44,6 +44,15 @@ namespace SGI.EditorTools
 
         static readonly HashSet<string> StandaloneFeatures = new HashSet<string>
         {
+            "ARSessionFeature",
+            "OpenXRCompositionLayersFeature",
+            "ARCameraFeature",
+            "ARPlaneFeature",
+            "ARBoundingBoxFeature",
+            "ARMeshFeature",
+            "AROcclusionFeature",
+            "ARRaycastFeature",
+            "ARAnchorFeature",
             "HandTracking",
             "MetaHandTrackingAim",
             "HandInteractionProfile",

@@ -1,3 +1,4 @@
+using SGI.Shared;
 using UnityEngine;
 using UnityEngine.XR.Hands;
 
@@ -64,7 +65,7 @@ namespace SGI.Player
             for (int h = 0; h < 2; h++)
             {
                 var state = real ? tracker.Get((HandSide)h) : null;
-                bool show = state != null && state.isTracked && state.hasJoints;
+                bool show = GameSettings.Instance.showHandDebug && state != null && state.isTracked && state.hasJoints;
                 for (int c = 0; c < Chains.Length; c++)
                 {
                     var lr = m_Lines[h, c];

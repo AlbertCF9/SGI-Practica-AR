@@ -74,7 +74,7 @@ namespace SGI.World
         public static Zombie SpawnEmerging(Vector3 inside, Vector3 outDir, Vector4 clipPlane, float distance, int maxAlive = 0)
         {
             if (Instance == null) return null;
-            if (!Application.isEditor) return Spawn(inside + outDir * distance);
+            if (!RoomModel.IsEditorRoom) return Spawn(inside + outDir * distance);
             int max = PerformanceMonitor.CapZombies(maxAlive > 0 ? maxAlive : GameSettings.Instance.maxZombies);
             if (Instance.ActiveCount >= max) return null;
             var z = Instance.m_Free.Count > 0 ? Instance.m_Free.Pop() : Instance.Create(true);
@@ -95,9 +95,9 @@ namespace SGI.World
         Zombie SpawnInternal(Vector3 position)
         {
             if (ActiveCount >= PerformanceMonitor.CapZombies(GameSettings.Instance.maxZombies)) return null;
-            if (!Application.isEditor)
+            if (!RoomModel.IsEditorRoom)
             {
-                if (!RoomNavMesh.CanPlay || !RoomNavMesh.TrySample(position, 0.25f, out var valid)) return null;
+                if (!RoomNavMesh.CanPlay || !RoomNavMesh.TrySample(position, 0.4f, out var valid)) return null;
                 var head = Camera.main;
                 if (head == null || !RoomNavMesh.TrySample(new Vector3(head.transform.position.x, RoomModel.FloorY, head.transform.position.z), 1f, out var target)) return null;
                 var path = new UnityEngine.AI.NavMeshPath();

@@ -105,10 +105,11 @@ namespace SGI.World
             m_Color = point.isDoor ? new Color(0.35f, 1f, 0.55f) : new Color(0.75f, 0.2f, 1f);
             transform.SetPositionAndRotation(point.position, Quaternion.LookRotation(point.normal, Vector3.up));
             // Los quads miran hacia -Z: se giran para que se vean desde dentro de la sala.
-            Vector3 c = new Vector3(0f, m_Height * 0.5f, 0.015f);
+            // 8 cm delante del plano de pared para que la malla oclusora (ARMesh) no tape el portal.
+            Vector3 c = new Vector3(0f, m_Height * 0.5f, 0.08f);
             m_Swirl.localPosition = c;
             m_Swirl.localRotation = Quaternion.Euler(0f, 180f, 0f);
-            m_Crack.localPosition = c + new Vector3(0f, 0f, 0.005f);
+            m_Crack.localPosition = c + new Vector3(0f, 0f, 0.01f);
             m_Crack.localRotation = Quaternion.Euler(0f, 180f, 0f);
             m_Light.transform.localPosition = new Vector3(0f, m_Height * 0.5f, 0.35f);
         }

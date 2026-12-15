@@ -13,5 +13,11 @@ namespace SGI.Player
         {
             if (!Application.isEditor || XRSettings.isDeviceActive) gameObject.SetActive(false);
         }
+
+        void Update()
+        {
+            // OpenXR activa el visor durante BeforeRender, después de Start().
+            if (XRSettings.isDeviceActive) gameObject.SetActive(false);
+        }
     }
 }

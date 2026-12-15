@@ -147,6 +147,8 @@ namespace SGI.World
                 if (r == null || r.GetComponent<TextMesh>() != null) continue;
                 if (surfaceMaterial != null && r.sharedMaterial != surfaceMaterial) r.sharedMaterial = surfaceMaterial;
                 r.SetPropertyBlock(m_Mpb);
+                // ARPlaneMeshVisualizer reactiva MeshRenderer.enabled cada frame; forceRenderingOff lo mantiene oculto.
+                r.forceRenderingOff = !m_Visible;
                 r.enabled = m_Visible;
             }
 

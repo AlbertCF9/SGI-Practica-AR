@@ -568,7 +568,7 @@ namespace SGI.World
 
             if (dist > stopDistance)
             {
-                if ((Application.isEditor || JumpingAllowed) && UpdateFurnitureBehaviour(dt, dist, straight)) return;
+                if ((RoomModel.IsEditorRoom || JumpingAllowed) && UpdateFurnitureBehaviour(dt, dist, straight)) return;
 
                 // A7: dirección según la ruta de la NavMesh (rodea los muebles)
                 Vector3 dir = m_Path.Steer(transform.position, TargetPosition());
@@ -684,7 +684,7 @@ namespace SGI.World
             }
 
             // 2) esconderse detrás de un mueble si el jugador lo está mirando
-            if (Application.isEditor && HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
+            if (RoomModel.IsEditorRoom && HidingEnabled && !IsBoss && m_Type != ZombieTypes.Jumper && Time.time >= m_HideCooldown && dist > 2.5f && dist < 7f
                 && UnityEngine.Random.value < HideChance)
             {
                 m_HideCooldown = Time.time + 1.2f;   // no se evalúa a cada fotograma
@@ -694,7 +694,7 @@ namespace SGI.World
 
         /// <summary>Saltar depende de la oleada; trepar y pasar por debajo, solo en el editor (como antes).</summary>
         static bool CrossAllowed(CrossKind kind) =>
-            kind == CrossKind.Jump ? JumpingAllowed : kind == CrossKind.Under ? CrawlUnderTables && Application.isEditor : Application.isEditor;
+            kind == CrossKind.Jump ? JumpingAllowed : kind == CrossKind.Under ? CrawlUnderTables && RoomModel.IsEditorRoom : RoomModel.IsEditorRoom;
 
         /// <summary>Al otro lado del mueble hay suelo caminable (en las gafas no se aterriza fuera de la sala).</summary>
         static bool LandingOnNavMesh(in FurnitureHit hit)

@@ -145,12 +145,16 @@ namespace SGI.World
 
         public void Configure(SurfaceType newType, Shape newShape, Vector3 newSize, Vector3 newLocalCenter)
         {
-            bool changed = newType != type || newShape != shape || newSize != size || newLocalCenter != localCenter;
+            const float EpsSq = 0.0004f; // 2 cm de tolerancia para evitar jitter por frame
+            bool changed = newType != type || newShape != shape
+                || (newSize - size).sqrMagnitude > EpsSq
+                || (newLocalCenter - localCenter).sqrMagnitude > EpsSq;
+            if (!changed) return;
             type = newType;
             shape = newShape;
             size = newSize;
             localCenter = newLocalCenter;
-            if (changed) RoomModel.NotifySurfaceChanged(this);
+            RoomModel.NotifySurfaceChanged(this);
         }
 
         void OnEnable() => RoomModel.Register(this);

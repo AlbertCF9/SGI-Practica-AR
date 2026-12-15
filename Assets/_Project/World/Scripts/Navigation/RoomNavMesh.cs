@@ -20,7 +20,7 @@ namespace SGI.World
         public static bool IsReady { get; private set; }
         /// <summary>Área caminable de la última construcción (m²); -1 si aún no ha terminado ninguna.</summary>
         public static float LastWalkable { get; private set; } = -1f;
-        public static bool CanPlay => IsReady && (Application.isEditor || RoomModel.HasRealLayout);
+        public static bool CanPlay => IsReady && (RoomModel.IsEditorRoom || RoomModel.HasRealLayout);
         /// <summary>Se avisa cada vez que termina una construcción (PortalManager recalcula los puntos).</summary>
         public static event Action Built;
 
@@ -62,6 +62,7 @@ namespace SGI.World
             RoomModel.MeshAdded -= OnMeshAdded;
             if (m_Instance.valid) m_Instance.Remove();
             IsReady = false;
+            LastWalkable = -1f;
             if (Instance == this) Instance = null;
         }
 
@@ -69,7 +70,12 @@ namespace SGI.World
         void OnMeshAdded(MeshRenderer _) => Schedule(rebuildDelay);
 
         /// <summary>Pide reconstruir dentro de unos segundos (varias peticiones seguidas se juntan).</summary>
-        public void Schedule(float delay) { m_PendingAt = Time.time + delay; IsReady = false; }
+        public void Schedule(float delay)
+        {
+            float target = Time.time + delay;
+            if (m_PendingAt < 0f || target < m_PendingAt) m_PendingAt = target;
+            if (LastWalkable <= 0.1f) IsReady = false;
+        }
 
         void Update()
         {
@@ -78,7 +84,7 @@ namespace SGI.World
                 if (!m_Op.isDone) return;
                 m_Op = null;
                 LastWalkable = WalkableArea();
-                IsReady = m_PendingAt < 0f && LastWalkable > 0.1f;
+                IsReady = LastWalkable > 0.1f;
                 Debug.Log($"[SGI] NavMesh: ready={IsReady}, floor={RoomModel.FloorArea:0.0} m2, walkable={LastWalkable:0.0} m2");
                 BuildCount++;
                 Built?.Invoke();
@@ -92,7 +98,7 @@ namespace SGI.World
 
         void StartBuild()
         {
-            if (!Application.isEditor && !RoomModel.HasRealLayout) return;
+            if (!RoomModel.IsEditorRoom && !RoomModel.HasRealLayout) return;
             Bounds bounds = default;
             bool found = false;
             foreach (var floor in RoomModel.Of(SurfaceType.Floor))
@@ -112,24 +118,33 @@ namespace SGI.World
             }
             m_Sources.Clear();
             NavMeshBuilder.CollectSources(bounds, mask, NavMeshCollectGeometry.PhysicsColliders, 0, m_Markups, m_Sources);
-            // Prevent walking on top of furniture; project its full footprint down to the floor.
+            // Prevent walking on top of furniture; project its oriented footprint down to the floor.
             foreach (var s in RoomModel.Surfaces)
             {
                 if (s == null || !s.Type.IsFurniture()) continue;
                 if (s.Kind == SceneSurface.Shape.Plane && s.Type == SurfaceType.Other) continue;
                 var b = s.WorldBounds;
+                // Ignora pantallas/objetos colgados en la pared a más de 0,6 m del suelo
+                if (b.min.y > RoomModel.FloorY + 0.6f) continue;
                 if (b.size.x < 0.02f || b.size.z < 0.02f) continue;
                 float height = Mathf.Max(0.1f, b.max.y - RoomModel.FloorY + 0.1f);
-                var center = new Vector3(b.center.x, RoomModel.FloorY + height * 0.5f, b.center.z);
+                Vector3 center = new Vector3(s.Center.x, RoomModel.FloorY + height * 0.5f, s.Center.z);
+                Quaternion rot = s.Kind == SceneSurface.Shape.Box
+                    ? Quaternion.Euler(0f, s.transform.eulerAngles.y, 0f)
+                    : Quaternion.identity;
+                Vector3 boxSize = s.Kind == SceneSurface.Shape.Box
+                    ? new Vector3(s.Size.x, height, s.Size.z)
+                    : new Vector3(b.size.x, height, b.size.z);
                 m_Sources.Add(new NavMeshBuildSource {
                     shape = NavMeshBuildSourceShape.ModifierBox, area = 1,
-                    transform = Matrix4x4.TRS(center, Quaternion.identity, Vector3.one),
-                    size = new Vector3(b.size.x, height, b.size.z)
+                    transform = Matrix4x4.TRS(center, rot, Vector3.one),
+                    size = boxSize
                 });
             }
 
             var settings = NavMesh.GetSettingsByID(0);
-            settings.agentRadius = agentRadius;
+            // Radio más fino en salas reales con muchas mesas para no cerrar los pasillos del aula
+            settings.agentRadius = RoomModel.IsEditorRoom ? agentRadius : Mathf.Min(agentRadius, 0.14f);
             settings.agentHeight = agentHeight;
             settings.agentClimb = agentClimb;
             settings.agentSlope = maxSlope;
@@ -163,7 +178,7 @@ namespace SGI.World
         /// <summary>Área total caminable (m²), para la depuración y las pruebas.</summary>
         static bool InsideFloor(Vector3 point)
         {
-            if (Application.isEditor) return true;
+            if (RoomModel.IsEditorRoom) return true;
             foreach (var f in RoomModel.Of(SurfaceType.Floor))
             {
                 var plane = f.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>();
