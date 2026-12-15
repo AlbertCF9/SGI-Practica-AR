@@ -1,0 +1,24 @@
+[SGI][Passthrough] dispositivo=OpenXR Display activo=True | AR Session: True estado=SessionTracking | ARCameraManager: enabled=True subsistema=running=True | cámara: SolidColor fondo=RGBA(0.000, 0.000, 0.000, 0.000)
+UnityEngine.Debug:Log (object)
+SGI.World.PassthroughDiagnostic:Report () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:40)
+SGI.World.PassthroughDiagnostic/<Start>d__1:MoveNext () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:26)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
+[SGI][Passthrough] dispositivo=OpenXR Display activo=True | AR Session: True estado=SessionTracking | ARCameraManager: enabled=True subsistema=running=True | cámara: SolidColor fondo=RGBA(0.000, 0.000, 0.000, 0.000)
+UnityEngine.Debug:Log (object)
+SGI.World.PassthroughDiagnostic:Report () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:40)
+SGI.World.PassthroughDiagnostic/<Start>d__1:MoveNext () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:26)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
+[SGI][Passthrough] dispositivo=OpenXR Display activo=True | AR Session: True estado=SessionTracking | ARCameraManager: enabled=True subsistema=running=True | cámara: SolidColor fondo=RGBA(0.000, 0.000, 0.000, 0.000)
+UnityEngine.Debug:Log (object)
+SGI.World.PassthroughDiagnostic:Report () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:40)
+SGI.World.PassthroughDiagnostic/<Start>d__1:MoveNext () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:26)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
+[SGI][Passthrough] dispositivo=OpenXR Display activo=True | AR Session: True estado=SessionTracking | ARCameraManager: enabled=True subsistema=running=True | cámara: SolidColor fondo=RGBA(0.000, 0.000, 0.000, 0.000)
+UnityEngine.Debug:Log (object)
+SGI.World.PassthroughDiagnostic:Report () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:40)
+SGI.World.PassthroughDiagnostic/<Start>d__1:MoveNext () (at Assets/_Project/World/Scripts/Testing/PassthroughDiagnostic.cs:26)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
