@@ -116,7 +116,8 @@ namespace SGI.World
         public static bool IsReal(SceneSurface s)
         {
             if (s == null || s.GetComponentInParent<FallbackRoom>() != null) return false;
-            if (Application.isEditor) return true;
+            // En el editor sin gafas cuenta la sala de prueba; con las gafas por Link solo la sala del visor
+            if (Application.isEditor && !UnityEngine.XR.XRSettings.isDeviceActive) return true;
             return s.GetComponent<UnityEngine.XR.ARFoundation.ARPlane>() != null
                 || s.GetComponent<UnityEngine.XR.ARFoundation.ARBoundingBox>() != null;
         }
